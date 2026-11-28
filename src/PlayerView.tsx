@@ -183,7 +183,7 @@ function PlayerInventory({ inventory, onBack, initialSelectedId = null, onSelect
         <img src={imagePath} alt={item?.name ?? 'Item artwork'} style={{ width: '100%', maxHeight: 220, objectFit: 'contain' }}/>
         <ArtworkZoomButton src={imagePath} alt={item?.name ?? 'Item'} />
       </div>}
-      {item?.description && <p style={{ fontSize: 13, color: '#aab4c2', lineHeight: 1.6, margin: '0 0 18px' }}>{item.description}</p>}
+      {item?.description && <p className="item-description-text" style={{ fontSize: 13, color: '#aab4c2', lineHeight: 1.6, margin: '0 0 18px' }}>{item.description}</p>}
       {item?.category === 'Weapon' && <>
         <div style={{ borderTop: '1px solid #303a47', paddingTop: 14, marginBottom: 12, color: '#8996a5', fontSize: 11 }}>WEAPON STATS</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 16, marginBottom: 18 }}>

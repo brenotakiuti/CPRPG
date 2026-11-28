@@ -523,3 +523,14 @@
 /* Shared-display invitation: enabled button must not inherit placeholder lock styling. */
 .gm-shared-display-link-row button:not(:disabled){cursor:pointer;background:#e4c24c;border-color:#e4c24c;color:#15202b;opacity:1}
 .gm-shared-display-link-row button:not(:disabled):hover{filter:brightness(1.1)}
+
+/* Preserve database line breaks in item and implant descriptions. */
+.item-catalog-description p,
+.item-catalog-description-popover p,
+.rd-description,
+.rd-modal-details p,
+.ps-installed-detail p,
+.gm-character-simple-description small,
+.item-description-text {
+  white-space: pre-line;
+}
