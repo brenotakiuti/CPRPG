@@ -3,6 +3,7 @@ import { BookOpen, Boxes, Monitor, Search, Plus, Trash2, ShoppingCart, Package }
 import { supabase } from './supabase';
 import './NightCityMarketplace.css';
 import MarketplaceItemLibrary from './MarketplaceItemLibrary';
+import MarketplaceDisplays from './MarketplaceDisplays';
 
 type Item = { id:string; name:string; category:string; rarity:string; price:number|null; description:string|null; properties:Record<string,unknown>|null };
 type Draft = { id:string; name:string; itemIds:string[]; persisted:boolean; savedName:string; savedItemIds:string[] };
@@ -118,9 +119,9 @@ export default function NightCityMarketplace({campaignName,campaignId}:{campaign
   <nav className="ncm-tabs" aria-label="Marketplace navigation">
    <button className={tab==='catalogs'?'active':''} onClick={()=>setTab('catalogs')}><BookOpen size={20}/> Catalog Management</button>
    <button className={tab==='items'?'active':''} onClick={()=>setTab('items')}><Boxes size={20}/> Item Library</button>
-   <button className={tab==='displays'?'active':''} onClick={()=>setTab('displays')}><Monitor size={20}/> Displays <small>Coming soon</small></button>
+   <button className={tab==='displays'?'active':''} onClick={()=>setTab('displays')}><Monitor size={20}/> Displays</button>
   </nav>
-  {tab==='items'?<MarketplaceItemLibrary campaignId={campaignId} onItemsChanged={()=>setItemRevision(n=>n+1)}/>:tab==='displays'?<section className="ncm-placeholder"><Monitor size={44}/><h2>Player Displays</h2><p>This section will be implemented in a later stage.</p><button onClick={()=>setTab('catalogs')}>Back to Catalog Management</button></section>:
+  {tab==='items'?<MarketplaceItemLibrary campaignId={campaignId} onItemsChanged={()=>setItemRevision(n=>n+1)}/>:tab==='displays'?<MarketplaceDisplays campaignId={campaignId}/>:
   <div className="ncm-layout">
    <aside className="ncm-sidebar">
     <h3>YOUR CATALOGS <span>{drafts.length}</span></h3>
