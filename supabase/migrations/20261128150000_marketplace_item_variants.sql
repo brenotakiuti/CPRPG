@@ -14,6 +14,11 @@ create policy "GM reads campaign variants" on public.marketplace_item_variants
  for select to authenticated using (exists (
  select 1 from public.campaigns c where c.id=marketplace_item_variants.campaign_id and c.gm_id=auth.uid()
 ));
+drop policy if exists "GM deletes campaign variants" on public.marketplace_item_variants;
+create policy "GM deletes campaign variants" on public.marketplace_item_variants
+ for delete to authenticated using (exists (
+ select 1 from public.campaigns c where c.id=marketplace_item_variants.campaign_id and c.gm_id=auth.uid()
+));
 -- SECURITY DEFINER is required to clone globally read-only items while preserving the original.
 create or replace function public.marketplace_create_item_variant(p_campaign_id uuid,p_base_item_id uuid)
 returns uuid language plpgsql security definer set search_path=''
