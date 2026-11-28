@@ -5,3 +5,8 @@
 .ncm-inline-name{display:block;width:min(420px,100%);font-size:23px;font-weight:700;color:#14264a;background:#fff;border:1px solid #3978c3;border-radius:6px;padding:5px 9px;margin:0 0 6px}
 .ncm-item-art img{width:100%;height:100%;object-fit:contain;display:block}
 .ncm-item-art.ncm-art-missing::before{content:'No artwork';position:absolute;top:40%;left:0;right:0;text-align:center;color:#71849f;font-size:12px}
+
+.ncm-save-status{display:inline-block;margin-top:7px;font-size:12px;color:#a16a0b;font-weight:700}
+.ncm-head-actions{flex-wrap:wrap;align-items:center}
+.ncm-head-actions .ncm-save-button{background:#12499e;color:#fff;border-color:#12499e;font-weight:700}
+.ncm-head-actions button:disabled{opacity:.45;cursor:not-allowed}
