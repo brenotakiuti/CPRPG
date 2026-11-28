@@ -29,7 +29,7 @@ export default function MarketplaceItemLibrary({campaignId,onItemsChanged}:{camp
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
  const selected=items.find(i=>i.id===selectedId);
- const editable=creating||!!selected&&selected.gm_id===gmId&&gmId!==null&&(!variants[selected.id]||!!variants[selected.id]);
+ const editable=creating||!!selected&&selected.gm_id===gmId&&gmId!==null;
  const isVariant=!!selected&&!!variants[selected.id];
  const dirty=creating||JSON.stringify(form)!==JSON.stringify(baseline);
  const load=async()=>{
@@ -117,7 +117,7 @@ export default function MarketplaceItemLibrary({campaignId,onItemsChanged}:{camp
   setItems(old=>old.filter(i=>i.id!==selected.id));setVariants(old=>{const next={...old};delete next[selected.id];return next});setSelectedId(null);setForm({...blank});setBaseline({...blank});setMessage('Item deleted.');onItemsChanged();
  };
  const categories=useMemo(()=>['All',...new Set(items.map(i=>i.category))], [items]);
- const visible=items.filter(i=>(!variants[i.id]||true)&&(category==='All'||i.category===category)&&
+ const visible=items.filter(i=>(category==='All'||i.category===category)&&
   (i.name+' '+i.category+' '+(i.properties?.subtype??'')).toLowerCase().includes(search.toLowerCase()));
  return <section className="ncm-library">
   <div className="ncm-library-toolbar"><div><h2>Item Library</h2><p>Master items and campaign variants · Originals remain unchanged</p></div><button onClick={create}><Plus size={17}/> Create Item</button></div>
