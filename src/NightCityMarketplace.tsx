@@ -3,7 +3,7 @@ import { BookOpen, Boxes, Monitor, Search, Plus, Trash2, ShoppingCart, Package }
 import { supabase } from './supabase';
 import './NightCityMarketplace.css';
 
-type Item = { id:string; name:string; category:string; rarity:string; price:number|null; description:string|null };
+type Item = { id:string; name:string; category:string; rarity:string; price:number|null; description:string|null; properties:Record<string,unknown>|null };
 type Draft = { id:string; name:string; itemIds:string[] };
 export default function NightCityMarketplace({campaignName}:{campaignName:string}){
  const [tab,setTab]=useState<'catalogs'|'items'|'displays'>('catalogs');
@@ -17,7 +17,7 @@ export default function NightCityMarketplace({campaignName}:{campaignName:string
  const [editing,setEditing]=useState(false);
  useEffect(()=>{
   let alive=true;
-  void supabase.from('items').select('id,name,category,rarity,price,description').order('name').then(({data,error:loadError})=>{
+  void supabase.from('items').select('id,name,category,rarity,price,description,properties').order('name').then(({data,error:loadError})=>{
    if(!alive)return;
    setItems((data??[]) as Item[]);
    setError(loadError?.message??'');
@@ -62,11 +62,10 @@ export default function NightCityMarketplace({campaignName}:{campaignName:string
    <main className="ncm-main">
     <div className="ncm-banner"><div><small>WELCOME TO THE MARKETPLACE</small><h1>Build catalogs for your campaign</h1><p>Choose items once. Reuse your selection for stores, vendors and vending machines.</p><button onClick={create}><Plus size={17}/> New Catalog</button></div><ShoppingCart size={110} strokeWidth={1.2}/></div>
     {error&&<p className="ncm-error" role="alert">{error}</p>}
-    <div className="ncm-section-head"><div><h2>{selected?selected.name:'Catalog Management'}</h2><p>{selected?'Select items from the library below.':'Start with a catalog, then add items from your master library.'}</p></div>{selected&&<div className="ncm-head-actions"><button onClick={()=>setEditing(v=>!v)}>{editing?'Close editor':'Edit name'}</button><button onClick={()=>{setDrafts(old=>old.filter(d=>d.id!==active));setActive(null);setEditing(false)}} aria-label="Delete draft catalog"><Trash2 size={17}/></button></div>}</div>
-    {selected&&editing&&<label className="ncm-name">Catalog name <input value={selected.name} onChange={e=>update({...selected,name:e.target.value})} maxLength={80}/></label>}
+    <div className="ncm-section-head"><div>{selected ? (editing ? <input className="ncm-inline-name" autoFocus aria-label="Catalog name" value={selected.name} onChange={e=>update({...selected,name:e.target.value})} onBlur={()=>setEditing(false)} onKeyDown={e=>{if(e.key==='Enter'||e.key==='Escape')e.currentTarget.blur()}} maxLength={80}/> : <h2 className="ncm-editable-title" title="Click to rename catalog" onClick={()=>setEditing(true)}>{selected.name}</h2>) : <h2>Catalog Management</h2>}<p>{selected?'Select items from the library below. Click the title to rename.':'Start with a catalog, then add items from your master library.'}</p></div>{selected&&<div className="ncm-head-actions"><button onClick={()=>{setDrafts(old=>old.filter(d=>d.id!==active));setActive(null);setEditing(false)}} aria-label="Delete draft catalog"><Trash2 size={17}/></button></div>}</div>
     <div className="ncm-filter"><span>Browse items</span><select aria-label="Filter category" value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select><span>{filtered.length} results</span></div>
     {loading?<p className="ncm-muted">Loading items...</p>:<div className="ncm-grid">{filtered.map(item=><article key={item.id} className={'ncm-item '+(selected?.itemIds.includes(item.id)?'picked':'')}>
-     <div className="ncm-item-art"><Package size={38}/><span>{item.rarity}</span></div>
+     <div className="ncm-item-art">{typeof item.properties?.image==='string' && item.properties.image ? <img src={item.properties.image} alt={item.name} loading="lazy" onError={e=>{e.currentTarget.style.display='none';e.currentTarget.parentElement?.classList.add('ncm-art-missing')}}/> : <Package size={38}/>}<span>{item.rarity}</span></div>
      <div className="ncm-item-body"><strong>{item.name}</strong><small>{item.category}</small><p>{item.description||'Item available in the master library.'}</p><div className="ncm-item-bottom"><span>{item.price==null?'No base price':'€$ '+Number(item.price).toLocaleString()}</span><button disabled={!selected} onClick={()=>toggle(item.id)} aria-label={(selected?.itemIds.includes(item.id)?'Remove ':'Add ')+item.name}>{selected?.itemIds.includes(item.id)?'✓ Added':'+ Add'}</button></div></div>
     </article>)}</div>}
     {!loading&&!filtered.length&&<p className="ncm-muted">No items match your search.</p>}
