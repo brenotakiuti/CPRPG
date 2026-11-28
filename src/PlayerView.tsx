@@ -5,6 +5,7 @@ import './PlayerView.css';
 import { ArtworkZoomButton } from './ArtworkViewer';
 import PlayerLogs from './PlayerLogs';
 import PlayerSpotlights from './PlayerSpotlights';
+import PlayerMarketplace from './PlayerMarketplace';
 import DiceSpotlight from './DiceSpotlight';
 import PlayerStats from './PlayerStats';
 import PlayerTransfers from './PlayerTransfers';
@@ -1081,6 +1082,7 @@ export default function PlayerView({ token }: PlayerViewProps) {
       </div>}
       {diceOpen && character && !diagnosticsOpen && <DiceSpotlight characterId={character.id} campaignId={feedCampaignId} onClose={() => setDiceOpen(false)} />}
       {!diagnosticsOpen && character && feedCampaignId && <PlayerSpotlights campaignId={feedCampaignId} characterId={character.id} />}
+      {!diagnosticsOpen && character && feedCampaignId && <PlayerMarketplace characterId={character.id} />}
       {character && feedCampaignId && <PlayerCallSpotlight characterId={character.id} />}
       {!diagnosticsOpen && logsVisited && character && feedCampaignId && <div style={{ display: logsOpen ? undefined : 'none' }}><PlayerLogs campaignId={feedCampaignId} characterId={character.id} onClose={goBack} /></div>}
     </main>
