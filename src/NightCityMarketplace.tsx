@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Boxes, Monitor, Search, Plus, Trash2, ShoppingCart, Package } from 'lucide-react';
 import { supabase } from './supabase';
 import './NightCityMarketplace.css';
+import MarketplaceItemLibrary from './MarketplaceItemLibrary';
 
 type Item = { id:string; name:string; category:string; rarity:string; price:number|null; description:string|null; properties:Record<string,unknown>|null };
 type Draft = { id:string; name:string; itemIds:string[]; persisted:boolean; savedName:string; savedItemIds:string[] };
@@ -9,6 +10,7 @@ const isDirty=(d:Draft)=>!d.persisted||d.name!==d.savedName||[...d.itemIds].sort
 export default function NightCityMarketplace({campaignName,campaignId}:{campaignName:string;campaignId:string}){
  const [tab,setTab]=useState<'catalogs'|'items'|'displays'>('catalogs');
  const [items,setItems]=useState<Item[]>([]);
+ const [itemRevision,setItemRevision]=useState(0);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState('');
  const [query,setQuery]=useState('');
@@ -89,7 +91,7 @@ export default function NightCityMarketplace({campaignName,campaignId}:{campaign
    setLoading(false);
   });
   return()=>{alive=false};
- },[]);
+ },[itemRevision]);
  const selected=drafts.find(d=>d.id===active);
  const categories=useMemo(()=>['All',...new Set(items.map(i=>i.category).filter(Boolean))], [items]);
  const filtered=items.filter(i=>(category==='All'||i.category===category)&&
@@ -115,10 +117,10 @@ export default function NightCityMarketplace({campaignName,campaignId}:{campaign
   </header>
   <nav className="ncm-tabs" aria-label="Marketplace navigation">
    <button className={tab==='catalogs'?'active':''} onClick={()=>setTab('catalogs')}><BookOpen size={20}/> Catalog Management</button>
-   <button className={tab==='items'?'active':''} onClick={()=>setTab('items')}><Boxes size={20}/> Item Library <small>Coming soon</small></button>
+   <button className={tab==='items'?'active':''} onClick={()=>setTab('items')}><Boxes size={20}/> Item Library</button>
    <button className={tab==='displays'?'active':''} onClick={()=>setTab('displays')}><Monitor size={20}/> Displays <small>Coming soon</small></button>
   </nav>
-  {tab!=='catalogs'?<section className="ncm-placeholder"><Monitor size={44}/><h2>{tab==='items'?'Item Library':'Player Displays'}</h2><p>This section will be implemented in a later stage.</p><button onClick={()=>setTab('catalogs')}>Back to Catalog Management</button></section>:
+  {tab==='items'?<MarketplaceItemLibrary onItemsChanged={()=>setItemRevision(n=>n+1)}/>:tab==='displays'?<section className="ncm-placeholder"><Monitor size={44}/><h2>Player Displays</h2><p>This section will be implemented in a later stage.</p><button onClick={()=>setTab('catalogs')}>Back to Catalog Management</button></section>:
   <div className="ncm-layout">
    <aside className="ncm-sidebar">
     <h3>YOUR CATALOGS <span>{drafts.length}</span></h3>
