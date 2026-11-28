@@ -4,8 +4,9 @@ import { supabase } from './supabase';
 import './NightCityMarketplace.css';
 
 type Item = { id:string; name:string; category:string; rarity:string; price:number|null; description:string|null; properties:Record<string,unknown>|null };
-type Draft = { id:string; name:string; itemIds:string[] };
-export default function NightCityMarketplace({campaignName}:{campaignName:string}){
+type Draft = { id:string; name:string; itemIds:string[]; persisted:boolean; savedName:string; savedItemIds:string[] };
+const isDirty=(d:Draft)=>!d.persisted||d.name!==d.savedName||[...d.itemIds].sort().join('|')!==[...d.savedItemIds].sort().join('|');
+export default function NightCityMarketplace({campaignName,campaignId}:{campaignName:string;campaignId:string}){
  const [tab,setTab]=useState<'catalogs'|'items'|'displays'>('catalogs');
  const [items,setItems]=useState<Item[]>([]);
  const [loading,setLoading]=useState(true);
@@ -15,6 +16,70 @@ export default function NightCityMarketplace({campaignName}:{campaignName:string
  const [drafts,setDrafts]=useState<Draft[]>([]);
  const [active,setActive]=useState<string|null>(null);
  const [editing,setEditing]=useState(false);
+ const [saving,setSaving]=useState(false);
+ const [catalogLoading,setCatalogLoading]=useState(true);
+ const [notice,setNotice]=useState('');
+ const dirty=drafts.some(isDirty);
+ useEffect(()=>{
+  const warn=(event:BeforeUnloadEvent)=>{if(dirty){event.preventDefault();event.returnValue='';}};
+  window.addEventListener('beforeunload',warn);
+  return()=>window.removeEventListener('beforeunload',warn);
+ },[dirty]);
+ useEffect(()=>{
+  let alive=true;
+  void (async()=>{
+   const {data:catalogs,error:catalogError}=await supabase.from('marketplace_catalogs').select('id,name').eq('campaign_id',campaignId).order('created_at');
+   if(!alive)return;
+   if(catalogError){setError('Unable to load saved catalogs: '+catalogError.message);setCatalogLoading(false);return;}
+   const ids=(catalogs??[]).map(c=>c.id);
+   const {data:memberships,error:memberError}=ids.length?await supabase.from('marketplace_catalog_items').select('catalog_id,item_id').in('catalog_id',ids):{data:[],error:null};
+   if(!alive)return;
+   if(memberError){setError('Unable to load catalog items: '+memberError.message);setCatalogLoading(false);return;}
+   setDrafts((catalogs??[]).map(c=>{
+    const itemIds=(memberships??[]).filter(m=>m.catalog_id===c.id).map(m=>m.item_id);
+    return {id:c.id,name:c.name,itemIds,persisted:true,savedName:c.name,savedItemIds:[...itemIds]};
+   }));
+   setCatalogLoading(false);
+  })();
+  return()=>{alive=false};
+ },[campaignId]);
+ const canLeave=()=>!selected||!isDirty(selected)||window.confirm('This catalog has unsaved changes. Discard them?');
+ const selectCatalog=(id:string)=>{
+  if(id===active)return;
+  if(!canLeave())return;
+  if(selected&&!selected.persisted)setDrafts(old=>old.filter(d=>d.id!==selected.id));
+  else if(selected&&isDirty(selected))update({...selected,name:selected.savedName,itemIds:[...selected.savedItemIds]});
+  setActive(id);setEditing(false);setNotice('');
+ };
+ const discard=()=>{
+  if(!selected||!window.confirm('Discard all unsaved changes to this catalog?'))return;
+  if(!selected.persisted){setDrafts(old=>old.filter(d=>d.id!==selected.id));setActive(null);}
+  else update({...selected,name:selected.savedName,itemIds:[...selected.savedItemIds]});
+  setEditing(false);setNotice('');
+ };
+ const save=async()=>{
+  if(!selected||saving)return;
+  if(!selected.name.trim()){setNotice('Catalog name cannot be empty.');return;}
+  setSaving(true);setNotice('');
+  const {data,error:saveError}=await supabase.rpc('marketplace_save_catalog',{
+   p_campaign_id:campaignId,p_catalog_id:selected.persisted?selected.id:null,
+   p_name:selected.name.trim(),p_item_ids:selected.itemIds
+  });
+  setSaving(false);
+  if(saveError){setNotice('Save failed: '+saveError.message);return;}
+  const newId=String(data);
+  setDrafts(old=>old.map(d=>d.id===selected.id?{...d,id:newId,name:selected.name.trim(),persisted:true,savedName:selected.name.trim(),savedItemIds:[...selected.itemIds]}:d));
+  setActive(newId);setEditing(false);setNotice('Catalog saved.');
+ };
+ const remove=async()=>{
+  if(!selected||saving)return;
+  if(!window.confirm(selected.persisted?'Permanently delete this saved catalog?':'Discard this unsaved catalog?'))return;
+  if(selected.persisted){
+   const {error:deleteError}=await supabase.from('marketplace_catalogs').delete().eq('id',selected.id).eq('campaign_id',campaignId);
+   if(deleteError){setNotice('Delete failed: '+deleteError.message);return;}
+  }
+  setDrafts(old=>old.filter(d=>d.id!==selected.id));setActive(null);setEditing(false);setNotice('');
+ };
  useEffect(()=>{
   let alive=true;
   void supabase.from('items').select('id,name,category,rarity,price,description,properties').order('name').then(({data,error:loadError})=>{
@@ -31,9 +96,12 @@ export default function NightCityMarketplace({campaignName}:{campaignName:string
   (i.name+' '+i.category+' '+i.rarity).toLowerCase().includes(query.toLowerCase()));
  const update=(next:Draft)=>setDrafts(old=>old.map(d=>d.id===next.id?next:d));
  const create=()=>{
+  if(!canLeave())return;
+  if(selected&&!selected.persisted)setDrafts(old=>old.filter(d=>d.id!==selected.id));
+  else if(selected&&isDirty(selected))update({...selected,name:selected.savedName,itemIds:[...selected.savedItemIds]});
   const id=crypto.randomUUID();
-  setDrafts(old=>[...old,{id,name:'New Catalog',itemIds:[]}]);
-  setActive(id);setEditing(true);setTab('catalogs');
+  setDrafts(old=>[...old,{id,name:'New Catalog',itemIds:[],persisted:false,savedName:'',savedItemIds:[]}]);
+  setActive(id);setEditing(true);setTab('catalogs');setNotice('');
  };
  const toggle=(id:string)=>{
   if(!selected)return;
@@ -55,14 +123,16 @@ export default function NightCityMarketplace({campaignName}:{campaignName:string
    <aside className="ncm-sidebar">
     <h3>YOUR CATALOGS <span>{drafts.length}</span></h3>
     <button className="ncm-create" onClick={create}><Plus size={18}/> Create Catalog</button>
-    {drafts.map(d=><button key={d.id} className={'ncm-catalog-link '+(active===d.id?'selected':'')} onClick={()=>{setActive(d.id);setEditing(false)}}><BookOpen size={17}/><span>{d.name}<small>{d.itemIds.length} items</small></span></button>)}
-    {!drafts.length&&<p className="ncm-muted">No catalogs yet. Create one to start selecting items.</p>}
+    {drafts.map(d=><button key={d.id} className={'ncm-catalog-link '+(active===d.id?'selected':'')} onClick={()=>selectCatalog(d.id)}><BookOpen size={17}/><span>{d.name}<small>{d.itemIds.length} items</small></span></button>)}
+    {catalogLoading&&<p className="ncm-muted">Loading catalogs...</p>}
+    {!catalogLoading&&!drafts.length&&<p className="ncm-muted">No catalogs yet. Create one to start selecting items.</p>}
     <div className="ncm-sidebar-tip">Catalogs are reusable item selections. Pricing, stock and player displays will be configured separately.</div>
    </aside>
    <main className="ncm-main">
     <div className="ncm-banner"><div><small>WELCOME TO THE MARKETPLACE</small><h1>Build catalogs for your campaign</h1><p>Choose items once. Reuse your selection for stores, vendors and vending machines.</p><button onClick={create}><Plus size={17}/> New Catalog</button></div><ShoppingCart size={110} strokeWidth={1.2}/></div>
     {error&&<p className="ncm-error" role="alert">{error}</p>}
-    <div className="ncm-section-head"><div>{selected ? (editing ? <input className="ncm-inline-name" autoFocus aria-label="Catalog name" value={selected.name} onChange={e=>update({...selected,name:e.target.value})} onBlur={()=>setEditing(false)} onKeyDown={e=>{if(e.key==='Enter'||e.key==='Escape')e.currentTarget.blur()}} maxLength={80}/> : <h2 className="ncm-editable-title" title="Click to rename catalog" onClick={()=>setEditing(true)}>{selected.name}</h2>) : <h2>Catalog Management</h2>}<p>{selected?'Select items from the library below. Click the title to rename.':'Start with a catalog, then add items from your master library.'}</p></div>{selected&&<div className="ncm-head-actions"><button onClick={()=>{setDrafts(old=>old.filter(d=>d.id!==active));setActive(null);setEditing(false)}} aria-label="Delete draft catalog"><Trash2 size={17}/></button></div>}</div>
+    {notice&&<p className="ncm-muted" role="status">{notice}</p>}
+    <div className="ncm-section-head"><div>{selected ? (editing ? <input className="ncm-inline-name" autoFocus aria-label="Catalog name" value={selected.name} onChange={e=>update({...selected,name:e.target.value})} onBlur={()=>setEditing(false)} onKeyDown={e=>{if(e.key==='Enter'||e.key==='Escape')e.currentTarget.blur()}} maxLength={80}/> : <h2 className="ncm-editable-title" title="Click to rename catalog" onClick={()=>setEditing(true)}>{selected.name}</h2>) : <h2>Catalog Management</h2>}<p>{selected?'Select items below. Click the title to rename.':'Start with a catalog, then add items from your master library.'}</p>{selected&&<small className="ncm-save-status">{isDirty(selected)?'● Unsaved changes':'✓ Saved'}</small>}</div>{selected&&<div className="ncm-head-actions"><button disabled={saving||!isDirty(selected)} onClick={discard}>Discard Changes</button><button className="ncm-save-button" disabled={saving||!isDirty(selected)} onClick={()=>void save()}>{saving?'Saving...':'Save Catalog'}</button><button disabled={saving} onClick={()=>void remove()} aria-label="Delete catalog"><Trash2 size={17}/></button></div>}</div>
     <div className="ncm-filter"><span>Browse items</span><select aria-label="Filter category" value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select><span>{filtered.length} results</span></div>
     {loading?<p className="ncm-muted">Loading items...</p>:<div className="ncm-grid">{filtered.map(item=><article key={item.id} className={'ncm-item '+(selected?.itemIds.includes(item.id)?'picked':'')}>
      <div className="ncm-item-art">{typeof item.properties?.image==='string' && item.properties.image ? <img src={item.properties.image} alt={item.name} loading="lazy" onError={e=>{e.currentTarget.style.display='none';e.currentTarget.parentElement?.classList.add('ncm-art-missing')}}/> : <Package size={38}/>}<span>{item.rarity}</span></div>
@@ -71,6 +141,6 @@ export default function NightCityMarketplace({campaignName}:{campaignName:string
     {!loading&&!filtered.length&&<p className="ncm-muted">No items match your search.</p>}
    </main>
   </div>}
-  <footer className="ncm-footer">Preview workspace · Catalog changes are local drafts and are not saved to Supabase yet.</footer>
+  <footer className="ncm-footer">Catalogs are stored in Supabase only when you click Save Catalog.</footer>
  </div>;
 }
