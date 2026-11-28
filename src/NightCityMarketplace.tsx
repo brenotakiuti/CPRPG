@@ -120,7 +120,7 @@ export default function NightCityMarketplace({campaignName,campaignId}:{campaign
    <button className={tab==='items'?'active':''} onClick={()=>setTab('items')}><Boxes size={20}/> Item Library</button>
    <button className={tab==='displays'?'active':''} onClick={()=>setTab('displays')}><Monitor size={20}/> Displays <small>Coming soon</small></button>
   </nav>
-  {tab==='items'?<MarketplaceItemLibrary onItemsChanged={()=>setItemRevision(n=>n+1)}/>:tab==='displays'?<section className="ncm-placeholder"><Monitor size={44}/><h2>Player Displays</h2><p>This section will be implemented in a later stage.</p><button onClick={()=>setTab('catalogs')}>Back to Catalog Management</button></section>:
+  {tab==='items'?<MarketplaceItemLibrary campaignId={campaignId} onItemsChanged={()=>setItemRevision(n=>n+1)}/>:tab==='displays'?<section className="ncm-placeholder"><Monitor size={44}/><h2>Player Displays</h2><p>This section will be implemented in a later stage.</p><button onClick={()=>setTab('catalogs')}>Back to Catalog Management</button></section>:
   <div className="ncm-layout">
    <aside className="ncm-sidebar">
     <h3>YOUR CATALOGS <span>{drafts.length}</span></h3>
