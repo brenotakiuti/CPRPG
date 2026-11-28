@@ -15,9 +15,10 @@ const toForm=(item:LibraryItem):Form=>({
  gmNotes:typeof item.properties?.gm_notes==='string'?item.properties.gm_notes:''
 });
 const blank:Form={name:'',description:'',category:'Consumable',rarity:'Common',price:'0',image:'',subtype:'',gmNotes:''};
-export default function MarketplaceItemLibrary({onItemsChanged}:{onItemsChanged:()=>void}){
+export default function MarketplaceItemLibrary({campaignId,onItemsChanged}:{campaignId:string;onItemsChanged:()=>void}){
  const [items,setItems]=useState<LibraryItem[]>([]);
  const [gmId,setGmId]=useState<string|null>(null);
+ const [variants,setVariants]=useState<Record<string,string>>({});
  const [selectedId,setSelectedId]=useState<string|null>(null);
  const [creating,setCreating]=useState(false);
  const [form,setForm]=useState<Form>(blank);
@@ -28,7 +29,8 @@ export default function MarketplaceItemLibrary({onItemsChanged}:{onItemsChanged:
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
  const selected=items.find(i=>i.id===selectedId);
- const editable=creating||!!selected&&selected.gm_id===gmId&&gmId!==null;
+ const editable=creating||!!selected&&selected.gm_id===gmId&&gmId!==null&&(!variants[selected.id]||!!variants[selected.id]);
+ const isVariant=!!selected&&!!variants[selected.id];
  const dirty=creating||JSON.stringify(form)!==JSON.stringify(baseline);
  const load=async()=>{
   const [{data:{user},error:authError},{data,error}]=await Promise.all([
@@ -38,9 +40,12 @@ export default function MarketplaceItemLibrary({onItemsChanged}:{onItemsChanged:
   setGmId(user?.id??null);
   if(authError||error)setMessage(authError?.message??error?.message??'Unable to load items');
   else setItems((data??[]) as LibraryItem[]);
+  const {data:variantRows,error:variantError}=await supabase.from('marketplace_item_variants').select('item_id,base_item_id').eq('campaign_id',campaignId);
+  if(variantError)setMessage('Unable to load variants: '+variantError.message);
+  else setVariants(Object.fromEntries((variantRows??[]).map(v=>[v.item_id,v.base_item_id])));
   setLoading(false);
  };
- useEffect(()=>{void load()},[]);
+ useEffect(()=>{void load()},[campaignId]);
  useEffect(()=>{
   if(!dirty)return;
   const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
@@ -70,7 +75,7 @@ export default function MarketplaceItemLibrary({onItemsChanged}:{onItemsChanged:
   const price=Number(form.price);
   if(!Number.isFinite(price)||price<0){setMessage('Price must be a non-negative number.');return;}
   setBusy(true);setMessage('');
-  const properties:Record<string,unknown>={...(selected?.properties??{})};
+  const properties:Record<string,unknown>={...(creating?{}:selected?.properties??{})};
   if(form.image.trim())properties.image=form.image.trim();else delete properties.image;
   if(form.subtype.trim())properties.subtype=form.subtype.trim();else delete properties.subtype;
   if(form.gmNotes.trim())properties.gm_notes=form.gmNotes;else delete properties.gm_notes;
@@ -84,20 +89,38 @@ export default function MarketplaceItemLibrary({onItemsChanged}:{onItemsChanged:
   setItems(old=>[...old.filter(i=>i.id!==saved.id),saved].sort((a,b)=>a.name.localeCompare(b.name)));
   setCreating(false);setSelectedId(saved.id);setForm(toForm(saved));setBaseline(toForm(saved));setMessage('Item saved.');onItemsChanged();
  };
+ const createVariant=async()=>{
+  if(!selected||busy||isVariant||!confirmLeave())return;
+  setBusy(true);setMessage('');
+  const {data,error}=await supabase.rpc('marketplace_create_item_variant',{p_campaign_id:campaignId,p_base_item_id:selected.id});
+  if(error||!data){setMessage('Unable to create variant: '+(error?.message??'No ID returned'));setBusy(false);return;}
+  const {data:item,error:readError}=await supabase.from('items').select('id,gm_id,name,description,category,rarity,price,properties').eq('id',data).single();
+  setBusy(false);
+  if(readError||!item){setMessage('Variant created, but could not load it: '+(readError?.message??''));await load();return;}
+  const next=item as LibraryItem;
+  setItems(old=>[...old,next].sort((a,b)=>a.name.localeCompare(b.name)));
+  setVariants(old=>({...old,[next.id]:selected.id}));
+  setCreating(false);setSelectedId(next.id);setForm(toForm(next));setBaseline(toForm(next));
+  setMessage('Campaign variant created. Customize it and click Save Item.');onItemsChanged();
+ };
  const remove=async()=>{
   if(!selected||!editable||creating||busy)return;
   if(!window.confirm('Permanently delete this item? It may also be removed from catalogs and inventories.'))return;
   setBusy(true);
+  if(isVariant){
+   const {error:unlinkError}=await supabase.from('marketplace_item_variants').delete().eq('item_id',selected.id);
+   if(unlinkError){setBusy(false);setMessage('Delete failed: '+unlinkError.message);return;}
+  }
   const {data,error}=await supabase.from('items').delete().eq('id',selected.id).eq('gm_id',gmId!).select('id');
   setBusy(false);
   if(error||!data?.length){setMessage('Delete failed: '+(error?.message??'Item could not be deleted'));return;}
-  setItems(old=>old.filter(i=>i.id!==selected.id));setSelectedId(null);setForm({...blank});setBaseline({...blank});setMessage('Item deleted.');onItemsChanged();
+  setItems(old=>old.filter(i=>i.id!==selected.id));setVariants(old=>{const next={...old};delete next[selected.id];return next});setSelectedId(null);setForm({...blank});setBaseline({...blank});setMessage('Item deleted.');onItemsChanged();
  };
  const categories=useMemo(()=>['All',...new Set(items.map(i=>i.category))], [items]);
- const visible=items.filter(i=>(category==='All'||i.category===category)&&
+ const visible=items.filter(i=>(!variants[i.id]||true)&&(category==='All'||i.category===category)&&
   (i.name+' '+i.category+' '+(i.properties?.subtype??'')).toLowerCase().includes(search.toLowerCase()));
  return <section className="ncm-library">
-  <div className="ncm-library-toolbar"><div><h2>Item Library</h2><p>Master item database · Global items are read-only</p></div><button onClick={create}><Plus size={17}/> Create Item</button></div>
+  <div className="ncm-library-toolbar"><div><h2>Item Library</h2><p>Master items and campaign variants · Originals remain unchanged</p></div><button onClick={create}><Plus size={17}/> Create Item</button></div>
   {message&&<p className="ncm-library-message" role="status">{message}</p>}
   <div className="ncm-library-layout">
    <aside className="ncm-library-list">
@@ -105,13 +128,13 @@ export default function MarketplaceItemLibrary({onItemsChanged}:{onItemsChanged:
     <select aria-label="Filter library category" value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(c=><option key={c}>{c}</option>)}</select>
     {loading?<p>Loading items...</p>:visible.map(item=><button key={item.id} className={selectedId===item.id?'active':''} onClick={()=>choose(item)}>
      {typeof item.properties?.image==='string'?<img src={item.properties.image} alt=""/>:<Package size={24}/>}
-     <span><strong>{item.name}</strong><small>{item.category} · {item.gm_id?'GM item':'Global'}</small></span>
+     <span><strong>{item.name}</strong><small>{item.category} · {variants[item.id]?'Campaign Variant':item.gm_id?'GM item':'Global'}</small></span>
     </button>)}
    </aside>
    <main className="ncm-library-editor">
     {!creating&&!selected?<p>Select an item or create a new one.</p>:<>
-     <div className="ncm-library-editor-head"><div><h3>{creating?'New Item':selected?.name}</h3><small>{creating?'Unsaved new item':editable?'GM-owned item · Editable':'Global item · Read-only'}{dirty?' · Unsaved changes':''}</small></div>
-      <div className="ncm-library-actions">{editable&&<><button disabled={!dirty||busy} onClick={discard}>Discard</button><button className="primary" disabled={!dirty||busy} onClick={()=>void save()}>{busy?'Saving...':'Save Item'}</button></>}{editable&&!creating&&<button aria-label="Delete item" disabled={busy} onClick={()=>void remove()}><Trash2 size={17}/></button>}</div>
+     <div className="ncm-library-editor-head"><div><h3>{creating?'New Item':selected?.name}</h3><small>{creating?'Unsaved new item':isVariant?'Campaign Variant · Editable':editable?'GM-owned item · Editable':'Original · Read-only'}{dirty?' · Unsaved changes':''}</small></div>
+      <div className="ncm-library-actions">{selected&&!creating&&!isVariant&&<button disabled={busy} onClick={()=>void createVariant()}>Create Campaign Variant</button>}{editable&&<><button disabled={!dirty||busy} onClick={discard}>Discard</button><button className="primary" disabled={!dirty||busy} onClick={()=>void save()}>{busy?'Saving...':'Save Item'}</button></>}{editable&&!creating&&<button aria-label="Delete item" disabled={busy} onClick={()=>void remove()}><Trash2 size={17}/></button>}</div>
      </div>
      {form.image&&<div className="ncm-library-art"><img src={form.image} alt={form.name}/></div>}
      <div className="ncm-library-fields">
