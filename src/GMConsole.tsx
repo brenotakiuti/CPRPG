@@ -15,6 +15,7 @@ import Ripperdoc from './Ripperdoc';
 import GMPhone from './GMPhone';
 import GMCallSpotlight from './GMCallSpotlight';
 import CombatMaps from './CombatMaps';
+import NightCityMarketplace from './NightCityMarketplace';
 
 // Temporary visual thresholds; can later be supplied by campaign stat-tier records.
 const DEFAULT_STAT_TIERS = [
@@ -71,14 +72,14 @@ function GMConsoleContent({
 }: GMConsoleProps) {
   useGMArtworkCache();
   const sharedCharacterData = useGMCharacterData();
-  const [page, setPage] = useState<'live' | 'overview' | 'bank' | 'characters' | 'inventory' | 'ripperdoc' | 'logs' | 'phone' | 'combat'>(() => {
+  const [page, setPage] = useState<'live' | 'overview' | 'bank' | 'characters' | 'inventory' | 'ripperdoc' | 'logs' | 'phone' | 'combat' | 'market'>(() => {
     const saved = sessionStorage.getItem('gm-page:' + campaign.id);
-    return saved === 'map-editor' ? 'combat' : saved === 'live' || saved === 'logs' || saved === 'phone' || saved === 'combat' ? saved : 'phone';
+    return saved === 'map-editor' ? 'combat' : saved === 'live' || saved === 'logs' || saved === 'phone' || saved === 'combat' || saved === 'market' ? saved : 'phone';
   });
   // Mount data-heavy tools on first visit, then retain their data and Realtime subscriptions.
   const [visitedTools, setVisitedTools] = useState<string[]>(() => {
     const saved = sessionStorage.getItem('gm-page:' + campaign.id) ?? 'phone';
-    return ['live', 'bank', 'logs', 'inventory', 'ripperdoc', 'phone', 'combat', 'map-editor'].includes(saved) ? [saved === 'map-editor' ? 'combat' : saved] : [];
+    return ['live', 'bank', 'logs', 'inventory', 'ripperdoc', 'phone', 'combat', 'market', 'map-editor'].includes(saved) ? [saved === 'map-editor' ? 'combat' : saved] : [];
   });
   const openPage = (next: typeof page) => {
     if (next === 'bank' || next === 'inventory' || next === 'ripperdoc' || next === 'characters' || next === 'overview') {
@@ -86,7 +87,7 @@ function GMConsoleContent({
       return;
     }
     setPage(next);
-    if (['live', 'bank', 'logs', 'inventory', 'ripperdoc', 'phone', 'combat'].includes(next)) {
+    if (['live', 'bank', 'logs', 'inventory', 'ripperdoc', 'phone', 'combat', 'market'].includes(next)) {
       setVisitedTools(previous => previous.includes(next) ? previous : [...previous, next]);
     }
   };
@@ -669,12 +670,12 @@ function GMConsoleContent({
       <header className="gm-app-header">
         <div className="gm-app-switcher">
           <button type="button" className="gm-app-switcher-trigger" aria-label="Switch application" aria-expanded={appSwitcherOpen} onClick={()=>setAppSwitcherOpen(v=>!v)}>
-            <img src={page==='combat'?'/tactical-feed-icon.svg':'/ghost-link-icon.svg'} alt="" />
-            <span className="gm-app-brand-copy"><strong>{page==='combat'?'TACTICAL//FEED':'GHOST//LINK'}</strong><small>{page==='combat'?'A GHOST//LINK SYSTEMS DIVISION':'GM COMMUNICATIONS WORKSTATION'}</small></span>
+            <img src={page==='market'?'/night-city-marketplace-icon.svg':page==='combat'?'/tactical-feed-icon.svg':'/ghost-link-icon.svg'} alt="" />
+            <span className="gm-app-brand-copy"><strong>{page==='market'?'NIGHT CITY MARKETPLACE':page==='combat'?'TACTICAL//FEED':'GHOST//LINK'}</strong><small>{page==='market'?'INDEPENDENT MARKETPLACE PLATFORM':page==='combat'?'A GHOST//LINK SYSTEMS DIVISION':'GM COMMUNICATIONS WORKSTATION'}</small></span>
             <ChevronsUpDown size={17} aria-hidden="true"/>
           </button>
           {appSwitcherOpen && <div className="gm-app-switcher-menu" role="menu" aria-label="Applications">
-            {([{id:'phone',name:'Ghost//Link',desc:'Communications workstation',image:'/ghost-link-icon.svg'},{id:'combat',name:'Tactical//Feed',desc:'Combat management',image:'/tactical-feed-icon.svg'}] as const).map(app=><button key={app.id} type="button" role="menuitem" onClick={()=>{openPage(app.id);setAppSwitcherOpen(false)}}><img src={app.image} alt=""/><span><strong>{app.name}{app.id==='phone' && phoneUnread>0 && <b className="gm-app-unread" aria-label={`${phoneUnread} unread messages`}>{phoneUnread>99?'99+':phoneUnread}</b>}</strong><small>{app.desc}</small></span>{page===app.id&&<Check size={17}/>}</button>)}
+            {([{id:'phone',name:'Ghost//Link',desc:'Communications workstation',image:'/ghost-link-icon.svg'},{id:'combat',name:'Tactical//Feed',desc:'Combat management',image:'/tactical-feed-icon.svg'},{id:'market',name:'Night City Marketplace',desc:'Catalog management',image:'/night-city-marketplace-icon.svg'}] as const).map(app=><button key={app.id} type="button" role="menuitem" onClick={()=>{openPage(app.id);setAppSwitcherOpen(false)}}><img src={app.image} alt=""/><span><strong>{app.name}{app.id==='phone' && phoneUnread>0 && <b className="gm-app-unread" aria-label={`${phoneUnread} unread messages`}>{phoneUnread>99?'99+':phoneUnread}</b>}</strong><small>{app.desc}</small></span>{page===app.id&&<Check size={17}/>}</button>)}
           </div>}
         </div>
         <div className="gm-app-header-actions">
@@ -682,7 +683,7 @@ function GMConsoleContent({
           <span className="gm-app-online">● <span>GM ONLINE</span></span>
         </div>
       </header>
-      {page !== 'phone' && page !== 'combat' && <h2 className="gm-page-title">
+      {page !== 'phone' && page !== 'combat' && page !== 'market' && <h2 className="gm-page-title">
         {(() => {
           const current = page === 'logs' ? {id:'logs',label:'Logs',icon:ScrollText} : navigation.find((item) => item.id === page)!;
           return <>{current.icon ? <current.icon size={19} strokeWidth={1.9} aria-hidden="true" /> : null}{current.label}</>;
@@ -692,6 +693,7 @@ function GMConsoleContent({
       {utilityWindows.includes('bank') && utilityWindow('bank', <div className="gm-dashboard-panel"><Bank campaignId={campaign.id} /></div>)}
       {visitedTools.includes('logs') && <div style={{ display: page === 'logs' ? undefined : 'none' }}><button type="button" className="gm-logs-return" onClick={closeLogs}>← Back to {pageBeforeLogs === 'combat' ? 'Tactical//Feed' : pageBeforeLogs === 'phone' ? 'Ghost//Link' : 'previous page'}</button><CampaignLogs campaignId={campaign.id} characters={characters} /></div>}
       {utilityWindows.includes('inventory') && utilityWindow('inventory', <GMInventory campaignId={campaign.id} />)}
+      {visitedTools.includes('market') && <div style={{display:page==='market'?undefined:'none'}}><NightCityMarketplace campaignName={campaign.name}/></div>}
       {visitedTools.includes('phone') && <div style={{ display: page === 'phone' ? undefined : 'none' }}><GMPhone campaignId={campaign.id} onRead={refreshPhoneUnread} /></div>}
       {utilityWindows.includes('ripperdoc') && utilityWindow('ripperdoc', <Ripperdoc characters={characters} />)}
       {visitedTools.includes('combat') && <div style={{ display: page === 'combat' ? undefined : 'none' }}>
