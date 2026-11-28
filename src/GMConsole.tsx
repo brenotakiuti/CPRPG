@@ -693,7 +693,7 @@ function GMConsoleContent({
       {utilityWindows.includes('bank') && utilityWindow('bank', <div className="gm-dashboard-panel"><Bank campaignId={campaign.id} /></div>)}
       {visitedTools.includes('logs') && <div style={{ display: page === 'logs' ? undefined : 'none' }}><button type="button" className="gm-logs-return" onClick={closeLogs}>← Back to {pageBeforeLogs === 'combat' ? 'Tactical//Feed' : pageBeforeLogs === 'phone' ? 'Ghost//Link' : 'previous page'}</button><CampaignLogs campaignId={campaign.id} characters={characters} /></div>}
       {utilityWindows.includes('inventory') && utilityWindow('inventory', <GMInventory campaignId={campaign.id} />)}
-      {visitedTools.includes('market') && <div style={{display:page==='market'?undefined:'none'}}><NightCityMarketplace campaignName={campaign.name}/></div>}
+      {visitedTools.includes('market') && <div style={{display:page==='market'?undefined:'none'}}><NightCityMarketplace campaignName={campaign.name} campaignId={campaign.id}/></div>}
       {visitedTools.includes('phone') && <div style={{ display: page === 'phone' ? undefined : 'none' }}><GMPhone campaignId={campaign.id} onRead={refreshPhoneUnread} /></div>}
       {utilityWindows.includes('ripperdoc') && utilityWindow('ripperdoc', <Ripperdoc characters={characters} />)}
       {visitedTools.includes('combat') && <div style={{ display: page === 'combat' ? undefined : 'none' }}>
