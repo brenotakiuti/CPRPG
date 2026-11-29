@@ -12,6 +12,20 @@ export default function PlayerMarketplace({characterId}:{characterId:string}){
  const [quantity,setQuantity]=useState(1);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
+ const [transmitting,setTransmitting]=useState(false);
+ const [transmissionStep,setTransmissionStep]=useState(0);
+ const [transmissionName,setTransmissionName]=useState('');
+ const transmissionTimers=useRef<number[]>([]);
+ const closedDisplays=useRef(new Set<string>());
+ const stopTransmission=()=>{transmissionTimers.current.forEach(window.clearTimeout);transmissionTimers.current=[];setTransmitting(false);};
+ const startTransmission=(name:string)=>{
+  transmissionTimers.current.forEach(window.clearTimeout);
+  transmissionTimers.current=[];
+  setTransmissionName(name);setTransmissionStep(0);setTransmitting(true);
+  transmissionTimers.current.push(window.setTimeout(()=>setTransmissionStep(1),550));
+  transmissionTimers.current.push(window.setTimeout(()=>setTransmissionStep(2),1100));
+  transmissionTimers.current.push(window.setTimeout(()=>setTransmitting(false),1750));
+ };
  const seen=useRef(new Set<string>());
  const initialized=useRef(false);
  const inFlight=useRef(false);
@@ -25,25 +39,35 @@ export default function PlayerMarketplace({characterId}:{characterId:string}){
   finally {inFlight.current=false;}
   if(error){if(navigator.onLine && document.visibilityState==='visible') console.warn('[Marketplace] Refresh failed:',error.message);return;}
   setMessage(previous=>previous==='Purchase complete. Item delivered to inventory.'?previous:'');
-  const rows=(data||[]) as Display[];
+  const rows=((data||[]) as Display[]).filter(d=>!closedDisplays.current.has(d.id));
   setDisplays(rows);
   const newRows=rows.filter(d=>!seen.current.has(d.id));
-  if(initialized.current&&newRows.length){setCurrent(newRows[0].id);setItem('');setExpanded(true);}
+  if(initialized.current&&newRows.length){setCurrent(newRows[0].id);setItem('');setExpanded(true);startTransmission(newRows[0].name);}
   rows.forEach(d=>seen.current.add(d.id));
   initialized.current=true;
   setCurrent(old=>rows.some(d=>d.id===old)?old:rows[0]?.id||'');
-  if(!rows.length){setExpanded(false);setItem('');}
+  if(!rows.length){setExpanded(false);setItem('');stopTransmission();}
   if(refreshAgain.current){refreshAgain.current=false;queueMicrotask(()=>{void loadRef.current()});}
  },[characterId]);
  const loadRef=useRef(load);
  loadRef.current=load;
  useEffect(()=>{
-  seen.current=new Set();initialized.current=false;
+  seen.current=new Set();initialized.current=false;closedDisplays.current=new Set();
   let mounted=true;
   const refresh=()=>{if(mounted && navigator.onLine)void loadRef.current();};
+  const closeDisplay=(id:string)=>{
+   closedDisplays.current.add(id);
+   setDisplays(previous=>{const remaining=previous.filter(d=>d.id!==id);if(!remaining.length){setExpanded(false);stopTransmission();}return remaining;});
+   setCurrent(previous=>previous===id?'':previous);
+   setItem('');
+  };
   const channel=supabase.channel('marketplace-character-'+characterId)
    .on('postgres_changes',{event:'*',schema:'public',table:'marketplace_display_recipients',filter:'character_id=eq.'+characterId},refresh)
-   .on('postgres_changes',{event:'*',schema:'public',table:'marketplace_displays'},refresh)
+   .on('postgres_changes',{event:'*',schema:'public',table:'marketplace_displays'},payload=>{
+    const next=payload.new as {id?:string;active?:boolean};
+    if(next.id&&next.active===false)closeDisplay(next.id);
+    else refresh();
+   })
    .on('postgres_changes',{event:'*',schema:'public',table:'marketplace_display_items'},refresh)
    .subscribe(status=>{if(status==='SUBSCRIBED')refresh();});
   const onFocus=()=>refresh();
@@ -57,6 +81,7 @@ export default function PlayerMarketplace({characterId}:{characterId:string}){
    window.removeEventListener('focus',onFocus);
    window.removeEventListener('online',onOnline);
    document.removeEventListener('visibilitychange',onVisibility);
+   transmissionTimers.current.forEach(window.clearTimeout);
    void supabase.removeChannel(channel);
   };
  },[characterId]);
@@ -72,7 +97,8 @@ export default function PlayerMarketplace({characterId}:{characterId:string}){
  if(!displays.length)return null;
  return <>
   {!expanded&&<button type="button" className="player-market-bubble" aria-label="Open shopping catalog" onClick={()=>setExpanded(true)}><ShoppingBag size={27}/>{displays.length>1&&<span>{displays.length}</span>}</button>}
-  {expanded&&<div className="player-market-overlay" role="dialog" aria-modal="true" aria-label="Shopping catalog">
+  {expanded&&transmitting&&<div className="player-market-transmission" role="status" aria-live="polite"><div className="player-market-transmission-card"><div className="player-market-transmission-eyebrow">GHOST//LINK · SECURE UPLINK</div><div className="player-market-transmission-symbol"><ShoppingBag size={38}/></div><h2>{transmissionStep===0?'INCOMING TRANSMISSION':transmissionStep===1?'MOUNTING REMOTE MARKETPLACE':'CATALOG ONLINE'}</h2><p>{transmissionStep===0?'Establishing vendor uplink...':transmissionStep===1?'Decrypting catalog manifest...':transmissionName}</p><div className="player-market-transmission-progress"><span/></div></div></div>}
+  {expanded&&!transmitting&&<div className="player-market-overlay" role="dialog" aria-modal="true" aria-label="Shopping catalog">
    <section className="player-market-panel">
     <header><div><small>GHOST//LINK · MARKETPLACE</small><h2>{display?.name}</h2></div><button aria-label="Minimize catalog" onClick={()=>setExpanded(false)}><Minus size={24}/></button></header>
     {displays.length>1&&<nav className="player-market-tabs">{displays.map(d=><button key={d.id} className={display?.id===d.id?'active':''} onClick={()=>{setCurrent(d.id);setItem('');setMessage('')}}>{d.name}</button>)}</nav>}
