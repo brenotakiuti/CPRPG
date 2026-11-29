@@ -4,7 +4,7 @@ import { useGMArtworkCache } from './useGMArtworkCache';
 import { GMControlDock, GMUtilityWindow, type UtilityId } from './GMControlDock';
 import { GMCharacterDataProvider, useGMCharacterData } from './GMCharacterData';
 import { QRCodeSVG } from 'qrcode.react';
-import { Brain, Dumbbell, Eye, Landmark, LayoutDashboard, Settings, LockKeyhole, Copy, Settings2, ScrollText, Package, Users, Wrench, Zap, Slice, ChevronsUpDown, Check } from 'lucide-react';
+import { Brain, Dumbbell, Eye, Landmark, LayoutDashboard, Settings, LockKeyhole, Copy, Settings2, ScrollText, BookOpen, Package, Users, Wrench, Zap, Slice, ChevronsUpDown, Check } from 'lucide-react';
 import type { Campaign } from './CampaignSelection';
 import { supabase } from './supabase';
 import Bank from './Bank';
@@ -679,7 +679,7 @@ function GMConsoleContent({
           </div>}
         </div>
         <div className="gm-app-header-actions">
-          <button type="button" className="gm-app-log-button" onClick={page === 'logs' ? closeLogs : openLogs} title={page === 'logs' ? "Return to previous page" : "Campaign Logs"} aria-label="Campaign Logs"><ScrollText size={19}/><span>{page === 'logs' ? 'Back' : 'Log'}</span></button>
+          <button type="button" className="gm-app-log-button" onClick={page === 'logs' ? closeLogs : openLogs} title={page === 'logs' ? "Return to previous page" : "Campaign Logs"} aria-label="Campaign Logs"><ScrollText size={19}/><span>{page === 'logs' ? 'Back' : 'Log'}</span></button><a className="gm-app-log-button" href="/handbook/" target="_blank" rel="noopener noreferrer" title="Game Master's Handbook" aria-label="Open Game Master's Handbook"><BookOpen size={19}/><span>Book</span></a>
           <span className="gm-app-online">● <span>GM ONLINE</span></span>
         </div>
       </header>
