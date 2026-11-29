@@ -6,11 +6,6 @@ create policy "marketplace recipient can observe own assignment"
 on public.marketplace_display_recipients for select to authenticated
 using (
  character_id in (select id from public.characters where player_id=auth.uid())
- or exists (
-  select 1 from public.marketplace_displays d
-  join public.campaigns c on c.id=d.campaign_id
-  where d.id=display_id and c.gm_id=auth.uid()
- )
 );
 
 create policy "marketplace recipient can observe display status"
