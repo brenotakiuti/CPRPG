@@ -14,9 +14,17 @@ export default function PlayerMarketplace({characterId}:{characterId:string}){
  const [message,setMessage]=useState('');
  const seen=useRef(new Set<string>());
  const initialized=useRef(false);
+ const inFlight=useRef(false);
+ const refreshAgain=useRef(false);
  const load=useCallback(async()=>{
-  const {data,error}=await supabase.rpc('marketplace_player_displays',{p_character_id:characterId});
-  if(error){setMessage(error.message);return;}
+  if(inFlight.current){refreshAgain.current=true;return;}
+  inFlight.current=true;
+  let data: unknown, error: {message:string}|null=null;
+  try {({data,error}=await supabase.rpc('marketplace_player_displays',{p_character_id:characterId}));}
+  catch(e){error={message:e instanceof Error?e.message:String(e)};}
+  finally {inFlight.current=false;}
+  if(error){if(navigator.onLine && document.visibilityState==='visible') console.warn('[Marketplace] Refresh failed:',error.message);return;}
+  setMessage(previous=>previous==='Purchase complete. Item delivered to inventory.'?previous:'');
   const rows=(data||[]) as Display[];
   setDisplays(rows);
   const newRows=rows.filter(d=>!seen.current.has(d.id));
@@ -25,15 +33,33 @@ export default function PlayerMarketplace({characterId}:{characterId:string}){
   initialized.current=true;
   setCurrent(old=>rows.some(d=>d.id===old)?old:rows[0]?.id||'');
   if(!rows.length){setExpanded(false);setItem('');}
+  if(refreshAgain.current){refreshAgain.current=false;queueMicrotask(()=>{void loadRef.current()});}
  },[characterId]);
+ const loadRef=useRef(load);
+ loadRef.current=load;
  useEffect(()=>{
   seen.current=new Set();initialized.current=false;
-  void load();
-  const timer=window.setInterval(()=>{void load()},4000);
-  const onFocus=()=>void load();
+  let mounted=true;
+  const refresh=()=>{if(mounted && navigator.onLine)void loadRef.current();};
+  const channel=supabase.channel('marketplace-character-'+characterId)
+   .on('postgres_changes',{event:'*',schema:'public',table:'marketplace_display_recipients',filter:'character_id=eq.'+characterId},refresh)
+   .on('postgres_changes',{event:'*',schema:'public',table:'marketplace_displays'},refresh)
+   .on('postgres_changes',{event:'*',schema:'public',table:'marketplace_display_items'},refresh)
+   .subscribe(status=>{if(status==='SUBSCRIBED')refresh();});
+  const onFocus=()=>refresh();
+  const onVisibility=()=>{if(document.visibilityState==='visible')refresh();};
+  const onOnline=()=>refresh();
   window.addEventListener('focus',onFocus);
-  return()=>{window.clearInterval(timer);window.removeEventListener('focus',onFocus)};
- },[load]);
+  window.addEventListener('online',onOnline);
+  document.addEventListener('visibilitychange',onVisibility);
+  return()=>{
+   mounted=false;
+   window.removeEventListener('focus',onFocus);
+   window.removeEventListener('online',onOnline);
+   document.removeEventListener('visibilitychange',onVisibility);
+   void supabase.removeChannel(channel);
+  };
+ },[characterId]);
  const display=displays.find(d=>d.id===current)||displays[0];
  const selected=display?.items.find(i=>i.id===item);
  const buy=async()=>{
