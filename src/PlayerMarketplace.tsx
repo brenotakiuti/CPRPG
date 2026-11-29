@@ -62,6 +62,10 @@ export default function PlayerMarketplace({characterId}:{characterId:string}){
    setItem('');
   };
   const channel=supabase.channel('marketplace-character-'+characterId)
+   .on('postgres_changes',{event:'INSERT',schema:'public',table:'marketplace_display_events',filter:'character_id=eq.'+characterId},payload=>{
+    const event=payload.new as {display_id?:string;event_type?:string};
+    if(event.event_type==='closed'&&event.display_id){closeDisplay(event.display_id);refresh();}
+   })
    .on('postgres_changes',{event:'*',schema:'public',table:'marketplace_display_recipients',filter:'character_id=eq.'+characterId},refresh)
    .on('postgres_changes',{event:'*',schema:'public',table:'marketplace_displays'},payload=>{
     const next=payload.new as {id?:string;active?:boolean};
