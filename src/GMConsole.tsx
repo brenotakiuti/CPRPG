@@ -86,7 +86,7 @@ function GMConsoleContent({
       openUtility(next);
       return;
     }
-    setPage(next);
+    if(next!==page){window.history.pushState({...window.history.state,gmPage:next},'');setPage(next);}
     if (['live', 'bank', 'logs', 'inventory', 'ripperdoc', 'phone', 'combat', 'market'].includes(next)) {
       setVisitedTools(previous => previous.includes(next) ? previous : [...previous, next]);
     }
@@ -97,7 +97,7 @@ function GMConsoleContent({
     if (page !== 'logs') setPageBeforeLogs(page);
     openPage('logs');
   };
-  const closeLogs = () => openPage(pageBeforeLogs);
+  const closeLogs = () => { if(window.history.state?.gmPage==='logs')window.history.back();else openPage(pageBeforeLogs); };
   const [utilityWindows, setUtilityWindows] = useState<UtilityId[]>([]);
   const [focusedUtility, setFocusedUtility] = useState<UtilityId | null>(null);
   const openUtility = (id: UtilityId) => {
@@ -112,8 +112,36 @@ function GMConsoleContent({
   const utilityWindow = (id: UtilityId, children: ReactNode) => utilityWindows.includes(id) ? (
     <GMUtilityWindow key={id} title={{bank:'Bank',ripperdoc:'Ripperdoc',inventory:'Inventory',overview:'Campaign Settings',characters:'Characters'}[id]} active={focusedUtility === id} onFocus={() => setFocusedUtility(id)} onClose={() => closeUtility(id)} offset={utilityWindows.indexOf(id)}>{children}</GMUtilityWindow>
   ) : null;
-  const [tacticalTab, setTacticalTab] = useState<'broadcast' | 'editor' | 'shared'>('broadcast');
-  const [editorVisited, setEditorVisited] = useState(false);
+  const [tacticalTab, setTacticalTab] = useState<'broadcast' | 'editor' | 'shared'>(() => {
+    const saved=sessionStorage.getItem('gm-tactical-tab:'+campaign.id);
+    return saved==='editor'||saved==='shared'?saved:'broadcast';
+  });
+  const selectTacticalTab=(next:'broadcast'|'editor'|'shared')=>{
+    if(next===tacticalTab)return;
+    window.history.pushState({...window.history.state,gmPage:'combat',gmTacticalTab:next},'');
+    setTacticalTab(next);
+    if(next==='editor')setEditorVisited(true);
+  };
+  useEffect(()=>{sessionStorage.setItem('gm-tactical-tab:'+campaign.id,tacticalTab);},[campaign.id,tacticalTab]);
+  useEffect(()=>{
+    window.history.replaceState({...window.history.state,gmPage:page,gmTacticalTab:tacticalTab},'');
+    const onPop=(event:PopStateEvent)=>{
+      const next=event.state?.gmPage;
+      if(['live','overview','bank','characters','inventory','ripperdoc','logs','phone','combat','market'].includes(next)){
+        setPage(next);
+        setVisitedTools(old=>old.includes(next)?old:[...old,next]);
+      }
+      const tactical=event.state?.gmTacticalTab;
+      if(tactical==='broadcast'||tactical==='editor'||tactical==='shared'){
+        setTacticalTab(tactical);
+        if(tactical==='editor')setEditorVisited(true);
+      }
+    };
+    window.addEventListener('popstate',onPop);
+    return()=>window.removeEventListener('popstate',onPop);
+  },[]);
+
+  const [editorVisited, setEditorVisited] = useState(() => sessionStorage.getItem('gm-tactical-tab:'+campaign.id)==='editor');
   const [sharedDisplayToken,setSharedDisplayToken] = useState('');
   const [sharedDisplayError,setSharedDisplayError] = useState('');
   useEffect(()=>{
@@ -699,9 +727,9 @@ function GMConsoleContent({
       {visitedTools.includes('combat') && <div style={{ display: page === 'combat' ? undefined : 'none' }}>
         
         <div className="gm-tactical-mode-tabs" role="tablist" aria-label="Tactical Feed mode">
-          <button type="button" role="tab" aria-selected={tacticalTab === 'broadcast'} className={tacticalTab === 'broadcast' ? 'active' : ''} onClick={() => setTacticalTab('broadcast')}>Map Broadcast</button>
-          <button type="button" role="tab" aria-selected={tacticalTab === 'editor'} className={tacticalTab === 'editor' ? 'active' : ''} onClick={() => { setEditorVisited(true); setTacticalTab('editor'); }}>Map Editor</button>
-          <button type="button" role="tab" aria-selected={tacticalTab === 'shared'} className={tacticalTab === 'shared' ? 'active' : ''} onClick={() => setTacticalTab('shared')}>Shared Display</button>
+          <button type="button" role="tab" aria-selected={tacticalTab === 'broadcast'} className={tacticalTab === 'broadcast' ? 'active' : ''} onClick={() => selectTacticalTab('broadcast')}>Map Broadcast</button>
+          <button type="button" role="tab" aria-selected={tacticalTab === 'editor'} className={tacticalTab === 'editor' ? 'active' : ''} onClick={() => selectTacticalTab('editor')}>Map Editor</button>
+          <button type="button" role="tab" aria-selected={tacticalTab === 'shared'} className={tacticalTab === 'shared' ? 'active' : ''} onClick={() => selectTacticalTab('shared')}>Shared Display</button>
         </div>
         <div role="tabpanel" aria-label="Map Broadcast" style={{ display: tacticalTab === 'broadcast' ? undefined : 'none' }}><CombatMaps key={'combat-'+campaign.id} campaignId={campaign.id} mode="combat" /></div>
         {editorVisited && <div role="tabpanel" aria-label="Map Editor" style={{ display: tacticalTab === 'editor' ? undefined : 'none' }}><CombatMaps key={'editor-'+campaign.id} campaignId={campaign.id} mode="editor" /></div>}
