@@ -14,10 +14,51 @@ const cyberwareArtwork = __GM_ARTWORK_MANIFEST__
   .map(url => ({ url, name: decodeURIComponent(url.split('/').pop() ?? '').replace(/\.webp$/i, '').replace(/([a-z])([A-Z])/g, '$1 $2') }))
   .sort((a, b) => a.name.localeCompare(b.name));
 type Character = { id: string; name: string };
+type Catalog = { id: string; name: string };
 type Implant = { id: string; name: string; rarity: string; price: number; description: string | null; properties: { image?: string } | null };
 type InstalledImplant = { id: string; item_id: string | null; name: string; description: string | null; position_id: string; image_url: string | null };
 type Procedure = { installationId?: string; characterId: string; itemId: string | null; positionId: string; characterName: string; implantName: string; implantDescription: string; positionLabel: string; image: string | null };
-export default function Ripperdoc({ characters }: { characters: Character[] }) {
+export default function Ripperdoc({ characters, campaignId }: { characters: Character[]; campaignId: string }) {
+  const [catalogs,setCatalogs]=useState<Catalog[]>([]);
+  const [catalogId,setCatalogId]=useState(()=>sessionStorage.getItem('ripperdoc-catalog:'+campaignId)??'');
+  const [catalogItemIds,setCatalogItemIds]=useState<Set<string>>(new Set());
+  const [catalogError,setCatalogError]=useState('');
+  const [catalogRevision,setCatalogRevision]=useState(0);
+  useEffect(()=>{
+    const refresh=()=>setCatalogRevision(n=>n+1);
+    window.addEventListener('focus',refresh);
+    window.addEventListener('marketplace-catalog-updated',refresh);
+    return()=>{window.removeEventListener('focus',refresh);window.removeEventListener('marketplace-catalog-updated',refresh);};
+  },[]);
+  useEffect(()=>{
+    let active=true;
+    void (async()=>{
+      const {data,error}=await supabase.from('marketplace_catalogs').select('id,name').eq('campaign_id',campaignId).order('name');
+      if(!active)return;
+      if(error){setCatalogError(error.message);return;}
+      setCatalogs((data??[]) as Catalog[]);
+      setCatalogError('');
+      if(catalogId&&!(data??[]).some(c=>c.id===catalogId)){
+        setCatalogId('');
+        sessionStorage.removeItem('ripperdoc-catalog:'+campaignId);
+      }
+    })();
+    return()=>{active=false};
+  },[campaignId,catalogRevision,catalogId]);
+  useEffect(()=>{
+    let active=true;
+    setCatalogItemIds(new Set());
+    if(!catalogId)return()=>{active=false};
+    void (async()=>{
+      const {data,error}=await supabase.from('marketplace_catalog_items').select('item_id').eq('catalog_id',catalogId);
+      if(!active)return;
+      if(error){setCatalogError(error.message);return;}
+      setCatalogItemIds(new Set((data??[]).map(row=>row.item_id)));
+      setCatalogError('');
+    })();
+    return()=>{active=false};
+  },[catalogId,catalogRevision]);
+
   const [mode, setMode] = useState<'install' | 'remove'>('install');
   const [installed, setInstalled] = useState<InstalledImplant[]>([]);
   const [installedLoading, setInstalledLoading] = useState(false);
@@ -71,7 +112,14 @@ export default function Ripperdoc({ characters }: { characters: Character[] }) {
     })();
     return () => { active = false; };
   }, [mode, characterId]);
-  const chosenImplant = implants.find(i => i.id === implantId);
+  const availableImplants=implants.filter(i=>catalogId&&catalogItemIds.has(i.id));
+  const chosenImplant = availableImplants.find(i => i.id === implantId);
+  useEffect(()=>{
+    if(implantId!=='custom'&&implantId&&!availableImplants.some(i=>i.id===implantId)){
+      setImplantId('');
+      setProcedure(null);
+    }
+  },[catalogId,catalogItemIds,implantId,implants]);
   const selectedInstalled = installed.find(i => i.id === selectedInstalledId);
   const isCustom = implantId === 'custom';
   const implantName = isCustom ? customName.trim() : chosenImplant?.name ?? '';
@@ -151,6 +199,13 @@ export default function Ripperdoc({ characters }: { characters: Character[] }) {
       </div>
       <div className="rd-catalog-panel">
         <strong>{mode === 'install' ? 'CYBERWARE CATALOG' : 'INSTALLED CYBERWARE'}</strong>
+        {mode==='install'&&<label className="rd-field">CLINIC CATALOG
+          <select value={catalogId} onChange={event=>{const next=event.target.value;setCatalogId(next);sessionStorage.setItem('ripperdoc-catalog:'+campaignId,next);setImplantId('');setProcedure(null);}}>
+            <option value="">Select catalog</option>
+            {catalogs.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>}
+        {mode==='install'&&catalogError&&<p role="alert">{catalogError}</p>}
         {mode === 'remove' ? <><div className="rd-items">
           {!characterId ? <p>Select a patient to view installed cyberware.</p> : installedLoading ? <p>Loading installed cyberware…</p> : installedError ? <p role="alert">{installedError}</p> : installed.length === 0 ? <p>No active cyberware installed.</p> :
             installed.filter(i => !positionId || i.position_id === positionId).map(i => <div className="rd-item-entry" key={i.id}>
@@ -191,8 +246,8 @@ export default function Ripperdoc({ characters }: { characters: Character[] }) {
               </div>
             </div>}
           </div>
-          {loading ? <p>Loading cyberware…</p> : error ? <p role="alert">{error}</p> : implants.length === 0 ? <p>No catalog cyberware found.</p> :
-            implants.map(i => <div className="rd-item-entry" key={i.id}>
+          {loading ? <p>Loading cyberware…</p> : error ? <p role="alert">{error}</p> : availableImplants.length === 0 ? <p>{catalogId?'No cyberware in this catalog.':'Select a catalog to view commercial cyberware.'}</p> :
+            availableImplants.map(i => <div className="rd-item-entry" key={i.id}>
               <button type="button" className={'rd-item' + (implantId === i.id ? ' selected' : '')}
                 aria-pressed={implantId === i.id} aria-expanded={implantId === i.id}
                 onClick={() => { setImplantId(implantId === i.id ? '' : i.id); setProcedure(null); }}>
