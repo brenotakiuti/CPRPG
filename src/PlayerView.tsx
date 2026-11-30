@@ -15,6 +15,7 @@ import PlayerTacticalFeed from './PlayerTacticalFeed';
 import PlayerCallSpotlight from './PlayerCallSpotlight';
 import HudNotification, { type HudNotice } from './HudNotification';
 import { usePlayerCyberware } from './usePlayerCyberware';
+import { rarityColor } from './itemRarity';
 
 type PlayerCharacter = {
   id: string;
@@ -52,7 +53,7 @@ function inventoryIcon(category: string) {
     default: return '□';
   }
 }
-const rarityColors: Record<string, string> = { Common: '#aab4c2', Rare: '#6caeff', Epic: '#c08aff', Legendary: '#f0c55c' };
+
 function consumableIcon(item?: CatalogEntry) {
   if (item?.category !== 'Consumable') return null;
   return item.properties?.subtype === 'food' ? Utensils : item.properties?.subtype === 'medical' ? BriefcaseMedical : null;
@@ -163,7 +164,7 @@ function PlayerInventory({ inventory, onBack, initialSelectedId = null, onSelect
       }).map(entry => {
         const catalogItem = catalog[entry.item_id];
         const CategoryIcon = consumableIcon(catalogItem);
-        const rarityColor = rarityColors[catalogItem?.rarity ?? ''] ?? '#8996a5';
+        const rarityColor = rarityColor(catalogItem?.rarity);
         return <button key={entry.id} type="button" onClick={() => setSelectedId(entry.id)}
           style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '13px 0', background: 'transparent', color: '#f0f2f5', border: 0, borderBottom: '1px solid #303a47', textAlign: 'left', cursor: 'pointer' }}>
           <span aria-hidden="true" style={{ width: 42, height: 42, flexShrink: 0, borderRadius: 6, display: 'grid', placeItems: 'center', background: '#1b2430', color: '#e8bd4a', fontSize: 22 }}>{CategoryIcon ? <CategoryIcon size={21} strokeWidth={1.8} /> : inventoryIcon(catalogItem?.category ?? '')}</span>
@@ -177,7 +178,7 @@ function PlayerInventory({ inventory, onBack, initialSelectedId = null, onSelect
     </> : selected ? <>
       <h3 style={{ margin: '0 0 4px', fontSize: 25, fontWeight: 600 }}>{item?.name ?? 'Unknown item'}</h3>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 16 }}>
-        <span style={inventoryMuted}>{item?.properties?.weapon_class as string ?? (item?.category === 'Consumable' ? (properties.subtype === 'food' ? 'Food · Consumable' : 'Medical · Consumable') : item?.category ?? 'Item')} · <span style={{ color: rarityColors[item?.rarity ?? ''] ?? '#8996a5' }}>● {item?.rarity ?? ''}</span></span>
+        <span style={inventoryMuted}>{item?.properties?.weapon_class as string ?? (item?.category === 'Consumable' ? (properties.subtype === 'food' ? 'Food · Consumable' : 'Medical · Consumable') : item?.category ?? 'Item')} · <span style={{ color: rarityColor(item?.rarity) }}>● {item?.rarity ?? ''}</span></span>
         {selected.equipped_slot && <span style={{ color: '#e8bd4a', fontSize: 12 }}>Equipped</span>}
       </div>
       {imagePath && <div style={{ background: '#151d28', borderRadius: 8, padding: 8, marginBottom: 16, display: 'grid', placeItems: 'center', minHeight: 150, position: 'relative' }}>
