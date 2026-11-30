@@ -80,7 +80,7 @@ export default function NightCityMarketplace({campaignName,campaignId}:{campaign
   if(!canLeave())return;
   if(selected&&!selected.persisted)setDrafts(old=>old.filter(d=>d.id!==selected.id));
   else if(selected&&isDirty(selected))update({...selected,name:selected.savedName,itemIds:[...selected.savedItemIds]});
-  setActive(id);setEditing(false);setNotice('');
+  setActive(id);setEditing(false);setNotice('');window.dispatchEvent(new Event('marketplace-catalog-updated'));
  };
  const discard=()=>{
   if(!selected||!window.confirm('Discard all unsaved changes to this catalog?'))return;
@@ -100,7 +100,7 @@ export default function NightCityMarketplace({campaignName,campaignId}:{campaign
   if(saveError){setNotice('Save failed: '+saveError.message);return;}
   const newId=String(data);
   setDrafts(old=>old.map(d=>d.id===selected.id?{...d,id:newId,name:selected.name.trim(),persisted:true,savedName:selected.name.trim(),savedItemIds:[...selected.itemIds]}:d));
-  setActive(newId);setEditing(false);setNotice('Catalog saved.');
+  setActive(newId);setEditing(false);setNotice('Catalog saved.');window.dispatchEvent(new Event('marketplace-catalog-updated'));
  };
  const remove=async()=>{
   if(!selected||saving)return;
