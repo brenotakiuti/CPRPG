@@ -1,3 +1,4 @@
+import { rarityColor } from './itemRarity';
 import { useEffect, useMemo, useState } from 'react';
 import { Package, Plus, Trash2 } from 'lucide-react';
 import { supabase } from './supabase';
@@ -148,7 +149,7 @@ export default function MarketplaceItemLibrary({campaignId,onItemsChanged}:{camp
       <label>Name<input disabled={!editable} maxLength={120} value={form.name} onChange={e=>change('name',e.target.value)}/></label>
       <label>Category<input disabled={!editable} value={form.category} onChange={e=>change('category',e.target.value)}/></label>
       <label>Subtype<input disabled={!editable} value={form.subtype} onChange={e=>change('subtype',e.target.value)}/></label>
-      <label>Rarity<input disabled={!editable} value={form.rarity} onChange={e=>change('rarity',e.target.value)}/></label>
+      <label>Rarity <span aria-hidden="true" style={{color:rarityColor(form.rarity)}}>●</span><input disabled={!editable} value={form.rarity} onChange={e=>change('rarity',e.target.value)}/></label>
       <label>Base Price (E$)<input type="number" min="0" disabled={!editable} value={form.price} onChange={e=>change('price',e.target.value)}/></label>
       <label>Artwork URL / path<input disabled={!editable} value={form.image} onChange={e=>change('image',e.target.value)}/></label>
       <label className="wide">Description<textarea disabled={!editable} rows={4} value={form.description} onChange={e=>change('description',e.target.value)}/></label>
