@@ -1,15 +1,42 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Boxes, Monitor, Search, Plus, Trash2, ShoppingCart, Package } from 'lucide-react';
+import { BookOpen, Boxes, Monitor, Search, Plus, Trash2, ShoppingCart, Package, Info, X } from 'lucide-react';
 import { supabase } from './supabase';
 import './NightCityMarketplace.css';
 import MarketplaceItemLibrary from './MarketplaceItemLibrary';
 import MarketplaceDisplays from './MarketplaceDisplays';
 
-type Item = { id:string; name:string; category:string; rarity:string; price:number|null; description:string|null; properties:Record<string,unknown>|null };
+type Item = { id:string; gm_id?:string|null; name:string; category:string; rarity:string; price:number|null; description:string|null; properties:Record<string,unknown>|null };
 type Draft = { id:string; name:string; itemIds:string[]; persisted:boolean; savedName:string; savedItemIds:string[] };
 const isDirty=(d:Draft)=>!d.persisted||d.name!==d.savedName||[...d.itemIds].sort().join('|')!==[...d.savedItemIds].sort().join('|');
 export default function NightCityMarketplace({campaignName,campaignId}:{campaignName:string;campaignId:string}){
- const [tab,setTab]=useState<'catalogs'|'items'|'displays'>('catalogs');
+ const tabKey='marketplace-tab:'+campaignId;
+ const [tab,setTab]=useState<'catalogs'|'items'|'displays'>(()=>{
+  const saved=sessionStorage.getItem(tabKey);
+  return saved==='items'||saved==='displays'?saved:'catalogs';
+ });
+ const [inspect,setInspect]=useState<Item|null>(null);
+ const [variantIds,setVariantIds]=useState<Set<string>>(new Set());
+ const selectTab=(next:'catalogs'|'items'|'displays')=>{
+  if(next===tab)return;
+  window.history.pushState({...window.history.state,marketplaceTab:next},'');
+  setTab(next);setInspect(null);
+ };
+ useEffect(()=>{
+  sessionStorage.setItem(tabKey,tab);
+ },[tabKey,tab]);
+ useEffect(()=>{
+  window.history.replaceState({...window.history.state,marketplaceTab:tab},'');
+  const onPop=(event:PopStateEvent)=>{
+   const next=event.state?.marketplaceTab;
+   if(next==='catalogs'||next==='items'||next==='displays'){setTab(next);setInspect(null);}
+  };
+  window.addEventListener('popstate',onPop);
+  return()=>window.removeEventListener('popstate',onPop);
+ },[]);
+ useEffect(()=>{
+  void supabase.from('marketplace_item_variants').select('item_id').eq('campaign_id',campaignId).then(({data})=>setVariantIds(new Set((data??[]).map(row=>row.item_id))));
+ },[campaignId,itemRevision]);
+
  const [items,setItems]=useState<Item[]>([]);
  const [itemRevision,setItemRevision]=useState(0);
  const [loading,setLoading]=useState(true);
@@ -81,11 +108,11 @@ export default function NightCityMarketplace({campaignName,campaignId}:{campaign
    const {error:deleteError}=await supabase.from('marketplace_catalogs').delete().eq('id',selected.id).eq('campaign_id',campaignId);
    if(deleteError){setNotice('Delete failed: '+deleteError.message);return;}
   }
-  setDrafts(old=>old.filter(d=>d.id!==selected.id));setActive(null);setEditing(false);setNotice('');
+  setDrafts(old=>old.filter(d=>d.id!==selected.id));setActive(null);sessionStorage.removeItem('marketplace-catalog:'+campaignId);setEditing(false);setNotice('');
  };
  useEffect(()=>{
   let alive=true;
-  void supabase.from('items').select('id,name,category,rarity,price,description,properties').order('name').then(({data,error:loadError})=>{
+  void supabase.from('items').select('id,gm_id,name,category,rarity,price,description,properties').order('name').then(({data,error:loadError})=>{
    if(!alive)return;
    setItems((data??[]) as Item[]);
    setError(loadError?.message??'');
@@ -117,9 +144,9 @@ export default function NightCityMarketplace({campaignName,campaignId}:{campaign
    <div className="ncm-campaign">Campaign <strong>{campaignName}</strong></div>
   </header>
   <nav className="ncm-tabs" aria-label="Marketplace navigation">
-   <button className={tab==='catalogs'?'active':''} onClick={()=>setTab('catalogs')}><BookOpen size={20}/> Catalog Management</button>
-   <button className={tab==='items'?'active':''} onClick={()=>setTab('items')}><Boxes size={20}/> Item Library</button>
-   <button className={tab==='displays'?'active':''} onClick={()=>setTab('displays')}><Monitor size={20}/> Displays</button>
+   <button className={tab==='catalogs'?'active':''} onClick={()=>selectTab('catalogs')}><BookOpen size={20}/> Catalog Management</button>
+   <button className={tab==='items'?'active':''} onClick={()=>selectTab('items')}><Boxes size={20}/> Item Library</button>
+   <button className={tab==='displays'?'active':''} onClick={()=>selectTab('displays')}><Monitor size={20}/> Displays</button>
   </nav>
   {tab==='items'?<MarketplaceItemLibrary campaignId={campaignId} onItemsChanged={()=>setItemRevision(n=>n+1)}/>:tab==='displays'?<MarketplaceDisplays campaignId={campaignId}/>:
   <div className="ncm-layout">
@@ -139,7 +166,7 @@ export default function NightCityMarketplace({campaignName,campaignId}:{campaign
     <div className="ncm-filter"><span>Browse items</span><select aria-label="Filter category" value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select><span>{filtered.length} results</span></div>
     {loading?<p className="ncm-muted">Loading items...</p>:<div className="ncm-grid">{filtered.map(item=><article key={item.id} className={'ncm-item '+(selected?.itemIds.includes(item.id)?'picked':'')}>
      <div className="ncm-item-art">{typeof item.properties?.image==='string' && item.properties.image ? <img src={item.properties.image} alt={item.name} loading="lazy" onError={e=>{e.currentTarget.style.display='none';e.currentTarget.parentElement?.classList.add('ncm-art-missing')}}/> : <Package size={38}/>}<span>{item.rarity}</span></div>
-     <div className="ncm-item-body"><strong>{item.name}</strong><small>{item.category}</small><p>{item.description||'Item available in the master library.'}</p><div className="ncm-item-bottom"><span>{item.price==null?'No base price':'€$ '+Number(item.price).toLocaleString()}</span><button disabled={!selected} onClick={()=>toggle(item.id)} aria-label={(selected?.itemIds.includes(item.id)?'Remove ':'Add ')+item.name}>{selected?.itemIds.includes(item.id)?'✓ Added':'+ Add'}</button></div></div>
+     <div className="ncm-item-body"><strong>{item.name}</strong><small>{item.category} · {variantIds.has(item.id)?'Campaign Variant':item.gm_id?'GM Item':'Global Item'}</small><button type="button" className="ncm-inspect-trigger" onClick={()=>setInspect(item)} aria-label={'Inspect properties of '+item.name}><Info size={15}/> Details</button><p>{item.description||'Item available in the master library.'}</p><div className="ncm-item-bottom"><span>{item.price==null?'No base price':'€$ '+Number(item.price).toLocaleString()}</span><button disabled={!selected} onClick={()=>toggle(item.id)} aria-label={(selected?.itemIds.includes(item.id)?'Remove ':'Add ')+item.name}>{selected?.itemIds.includes(item.id)?'✓ Added':'+ Add'}</button></div></div>
     </article>)}</div>}
     {!loading&&!filtered.length&&<p className="ncm-muted">No items match your search.</p>}
    </main>
