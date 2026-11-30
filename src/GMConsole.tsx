@@ -762,7 +762,7 @@ function GMConsoleContent({
       {utilityWindows.includes('inventory') && utilityWindow('inventory', <GMInventory campaignId={campaign.id} />)}
       {visitedTools.includes('market') && <div style={{display:page==='market'?undefined:'none'}}><NightCityMarketplace campaignName={campaign.name} campaignId={campaign.id}/></div>}
       {visitedTools.includes('phone') && <div style={{ display: page === 'phone' ? undefined : 'none' }}><GMPhone campaignId={campaign.id} onRead={refreshPhoneUnread} /></div>}
-      {utilityWindows.includes('ripperdoc') && utilityWindow('ripperdoc', <Ripperdoc characters={characters} />)}
+      {utilityWindows.includes('ripperdoc') && utilityWindow('ripperdoc', <Ripperdoc characters={characters} campaignId={campaign.id} />)}
       {visitedTools.includes('combat') && <div style={{ display: page === 'combat' ? undefined : 'none' }}>
         
         <div className="gm-tactical-mode-tabs" role="tablist" aria-label="Tactical Feed mode">
