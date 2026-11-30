@@ -113,16 +113,15 @@ export default function MarketplaceItemLibrary({campaignId,onItemsChanged}:{camp
  };
  const remove=async()=>{
   if(!selected||!editable||creating||busy)return;
-  if(!window.confirm('Permanently delete this item? It may also be removed from catalogs and inventories.'))return;
-  setBusy(true);
-  if(isVariant){
-   const {error:unlinkError}=await supabase.from('marketplace_item_variants').delete().eq('item_id',selected.id);
-   if(unlinkError){setBusy(false);setMessage('Delete failed: '+unlinkError.message);return;}
-  }
-  const {data,error}=await supabase.from('items').delete().eq('id',selected.id).eq('gm_id',gmId!).select('id');
+  if(!window.confirm('Permanently delete this item? It will also be removed from marketplace displays and catalogs. Items held in character inventories cannot be deleted until those references are resolved.'))return;
+  setBusy(true);setMessage('');
+  const {error}=await supabase.rpc('marketplace_delete_owned_item',{p_item_id:selected.id});
   setBusy(false);
-  if(error||!data?.length){setMessage('Delete failed: '+(error?.message??'Item could not be deleted'));return;}
-  setItems(old=>old.filter(i=>i.id!==selected.id));setVariants(old=>{const next={...old};delete next[selected.id];return next});setSelectedId(null);setForm({...blank});setBaseline({...blank});setMessage('Item deleted.');onItemsChanged();
+  if(error){setMessage('Delete failed: '+error.message);return;}
+  setItems(old=>old.filter(i=>i.id!==selected.id));
+  setVariants(old=>{const next={...old};delete next[selected.id];return next});
+  setSelectedId(null);setForm({...blank});setBaseline({...blank});
+  setMessage('Item deleted and removed from marketplace displays.');onItemsChanged();
  };
  const categories=useMemo(()=>['All',...new Set(items.map(i=>i.category))], [items]);
  const visible=items.filter(i=>(category==='All'||i.category===category)&&
