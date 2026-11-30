@@ -1,3 +1,4 @@
+import { rarityColor } from './itemRarity';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, ImageIcon, ScanLine, X } from 'lucide-react';
 import { CyberwareArtworkZoom } from './CyberwareArtworkZoom';
@@ -195,7 +196,7 @@ export default function Ripperdoc({ characters }: { characters: Character[] }) {
               <button type="button" className={'rd-item' + (implantId === i.id ? ' selected' : '')}
                 aria-pressed={implantId === i.id} aria-expanded={implantId === i.id}
                 onClick={() => { setImplantId(implantId === i.id ? '' : i.id); setProcedure(null); }}>
-                <span><b>{i.name}</b><small>{i.rarity}</small></span>
+                <span><b>{i.name}</b><small style={{color:rarityColor(i.rarity)}}>{i.rarity}</small></span>
                 <strong>€${Number(i.price).toLocaleString('en-US')}</strong>
               </button>
               {implantId === i.id && <div className="rd-inline-detail">
