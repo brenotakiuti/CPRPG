@@ -1,5 +1,5 @@
 import { GMCampaignStatsProvider, useGMCampaignStats } from './GMCampaignStats';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useGMArtworkCache } from './useGMArtworkCache';
 import { GMControlDock, GMUtilityWindow, type UtilityId } from './GMControlDock';
 import { GMCharacterDataProvider, useGMCharacterData } from './GMCharacterData';
@@ -86,7 +86,7 @@ function GMConsoleContent({
       openUtility(next);
       return;
     }
-    if(next!==page){window.history.pushState({...window.history.state,gmPage:next},'');setPage(next);}
+    if(next!==page){window.history.pushState({...window.history.state,gmPage:next,gmWindows:utilityRef.current},'');setPage(next);}
     if (['live', 'bank', 'logs', 'inventory', 'ripperdoc', 'phone', 'combat', 'market'].includes(next)) {
       setVisitedTools(previous => previous.includes(next) ? previous : [...previous, next]);
     }
@@ -99,14 +99,51 @@ function GMConsoleContent({
   };
   const closeLogs = () => { if(window.history.state?.gmPage==='logs')window.history.back();else openPage(pageBeforeLogs); };
   const [utilityWindows, setUtilityWindows] = useState<UtilityId[]>([]);
+  const utilityRef=useRef<UtilityId[]>([]);
+  const [exitPrompt,setExitPrompt]=useState(false);
+  const windowHistoryKey='gm-window-history:'+campaign.id;
+  const navigationInitialized=useRef(false);
+  useEffect(()=>{
+    utilityRef.current=utilityWindows;
+    sessionStorage.setItem(windowHistoryKey,JSON.stringify(utilityWindows));
+  },[utilityWindows,windowHistoryKey]);
+  useEffect(()=>{
+    if(navigationInitialized.current)return;
+    navigationInitialized.current=true;
+    // Keep an application-owned history boundary behind the active view.
+    const existing=window.history.state;
+    if(!existing?.gmBoundary){
+      window.history.replaceState({...existing,gmBoundary:true,gmPage:page},'');
+      window.history.pushState({...existing,gmBoundary:false,gmPage:page,gmWindows:[]},'');
+    }
+    const onPop=(event:PopStateEvent)=>{
+      if(event.state?.gmBoundary){
+        setExitPrompt(true);
+        window.history.pushState({...event.state,gmBoundary:false,gmPage:page,gmWindows:utilityRef.current},'');
+        return;
+      }
+      const target=Array.isArray(event.state?.gmWindows)?event.state.gmWindows as UtilityId[]:[];
+      utilityRef.current=target;
+      setUtilityWindows(target);
+      setFocusedUtility(target.length?target[target.length-1]:null);
+    };
+    window.addEventListener('popstate',onPop);
+    return()=>window.removeEventListener('popstate',onPop);
+  },[]);
   const [focusedUtility, setFocusedUtility] = useState<UtilityId | null>(null);
   const openUtility = (id: UtilityId) => {
-    setUtilityWindows(previous => previous.includes(id) ? previous : [...previous, id]);
+    const next=utilityRef.current.filter(x=>x!==id).concat(id);
+    utilityRef.current=next;
+    window.history.pushState({...window.history.state,gmWindows:next,gmPage:page},'');
+    setUtilityWindows(next);
     setFocusedUtility(id);
     if (['bank', 'inventory', 'ripperdoc'].includes(id)) setVisitedTools(previous => previous.includes(id) ? previous : [...previous, id]);
   };
   const closeUtility = (id: UtilityId) => {
-    setUtilityWindows(previous => previous.filter(item => item !== id));
+    const next=utilityRef.current.filter(item=>item!==id);
+    utilityRef.current=next;
+    window.history.replaceState({...window.history.state,gmWindows:next},'');
+    setUtilityWindows(next);
     setFocusedUtility(previous => previous === id ? null : previous);
   };
   const utilityWindow = (id: UtilityId, children: ReactNode) => utilityWindows.includes(id) ? (
@@ -118,14 +155,15 @@ function GMConsoleContent({
   });
   const selectTacticalTab=(next:'broadcast'|'editor'|'shared')=>{
     if(next===tacticalTab)return;
-    window.history.pushState({...window.history.state,gmPage:'combat',gmTacticalTab:next},'');
+    window.history.pushState({...window.history.state,gmPage:'combat',gmTacticalTab:next,gmWindows:utilityRef.current},'');
     setTacticalTab(next);
     if(next==='editor')setEditorVisited(true);
   };
   useEffect(()=>{sessionStorage.setItem('gm-tactical-tab:'+campaign.id,tacticalTab);},[campaign.id,tacticalTab]);
   useEffect(()=>{
-    window.history.replaceState({...window.history.state,gmPage:page,gmTacticalTab:tacticalTab},'');
+    if(window.history.state?.gmPage===undefined)window.history.replaceState({...window.history.state,gmPage:page,gmTacticalTab:tacticalTab,gmWindows:utilityRef.current},'');
     const onPop=(event:PopStateEvent)=>{
+      if(event.state?.gmBoundary)return;
       const next=event.state?.gmPage;
       if(['live','overview','bank','characters','inventory','ripperdoc','logs','phone','combat','market'].includes(next)){
         setPage(next);
@@ -718,6 +756,7 @@ function GMConsoleContent({
         })()}
       </h2>}
       {<div style={{ display: page === 'live' ? undefined : 'none' }}><LiveSession campaignId={campaign.id} characters={characters} onHPChanged={(id, hp) => setCharacters(previous => previous.map(c => c.id === id ? { ...c, current_hp: hp } : c))} onBalanceChanged={(id, balance) => setCharacters(previous => previous.map(c => c.id === id ? { ...c, balance } : c))} /></div>}
+      {exitPrompt&&<div className="ncm-inspect-backdrop" role="presentation"><section className="ncm-inspect-panel" role="dialog" aria-modal="true" aria-label="Leave application"><h3>Leave the RPG app?</h3><p>Use the browser tab controls to close this tab, or stay in your session.</p><button type="button" onClick={()=>setExitPrompt(false)}>Stay in app</button></section></div>}
       {utilityWindows.includes('bank') && utilityWindow('bank', <div className="gm-dashboard-panel"><Bank campaignId={campaign.id} /></div>)}
       {visitedTools.includes('logs') && <div style={{ display: page === 'logs' ? undefined : 'none' }}><button type="button" className="gm-logs-return" onClick={closeLogs}>← Back to {pageBeforeLogs === 'combat' ? 'Tactical//Feed' : pageBeforeLogs === 'phone' ? 'Ghost//Link' : 'previous page'}</button><CampaignLogs campaignId={campaign.id} characters={characters} /></div>}
       {utilityWindows.includes('inventory') && utilityWindow('inventory', <GMInventory campaignId={campaign.id} />)}
