@@ -7,14 +7,15 @@ export type LibraryItem = {
  id:string; gm_id:string|null; name:string; description:string|null;
  category:string; rarity:string; price:number|null; properties:Record<string,unknown>|null;
 };
-type Form = {name:string;description:string;category:string;rarity:string;price:string;image:string;subtype:string;gmNotes:string};
+type Form = {name:string;description:string;category:string;rarity:string;price:string;image:string;subtype:string;gmNotes:string;otherProperties:string};
 const toForm=(item:LibraryItem):Form=>({
  name:item.name,description:item.description??'',category:item.category,rarity:item.rarity,
  price:String(item.price??0),image:typeof item.properties?.image==='string'?item.properties.image:'',
  subtype:typeof item.properties?.subtype==='string'?item.properties.subtype:'',
- gmNotes:typeof item.properties?.gm_notes==='string'?item.properties.gm_notes:''
+ gmNotes:typeof item.properties?.gm_notes==='string'?item.properties.gm_notes:'',
+ otherProperties:JSON.stringify(Object.fromEntries(Object.entries(item.properties??{}).filter(([k])=>!['image','subtype','gm_notes'].includes(k))),null,2)
 });
-const blank:Form={name:'',description:'',category:'Consumable',rarity:'Common',price:'0',image:'',subtype:'',gmNotes:''};
+const blank:Form={name:'',description:'',category:'Consumable',rarity:'Common',price:'0',image:'',subtype:'',gmNotes:'',otherProperties:'{}'};
 export default function MarketplaceItemLibrary({campaignId,onItemsChanged}:{campaignId:string;onItemsChanged:()=>void}){
  const [items,setItems]=useState<LibraryItem[]>([]);
  const [gmId,setGmId]=useState<string|null>(null);
@@ -74,8 +75,15 @@ export default function MarketplaceItemLibrary({campaignId,onItemsChanged}:{camp
   if(!form.name.trim()||!form.category.trim()||!form.rarity.trim()){setMessage('Name, category and rarity are required.');return;}
   const price=Number(form.price);
   if(!Number.isFinite(price)||price<0){setMessage('Price must be a non-negative number.');return;}
+  let otherProperties:Record<string,unknown>;
+  try{
+   const parsed:unknown=JSON.parse(form.otherProperties);
+   if(parsed===null||typeof parsed!=='object'||Array.isArray(parsed)){setMessage('Other properties must be a JSON object (for example, {"nourishment": 2}).');return;}
+   if(Object.keys(parsed).some(k=>['image','subtype','gm_notes'].includes(k))){setMessage('Edit image, subtype and gm_notes using their dedicated fields, not the JSON editor.');return;}
+   otherProperties=parsed as Record<string,unknown>;
+  }catch{setMessage('Invalid JSON in Other item properties. Correct it before saving.');return;}
   setBusy(true);setMessage('');
-  const properties:Record<string,unknown>={...(creating?{}:selected?.properties??{})};
+  const properties:Record<string,unknown>={...otherProperties};
   if(form.image.trim())properties.image=form.image.trim();else delete properties.image;
   if(form.subtype.trim())properties.subtype=form.subtype.trim();else delete properties.subtype;
   if(form.gmNotes.trim())properties.gm_notes=form.gmNotes;else delete properties.gm_notes;
@@ -147,7 +155,7 @@ export default function MarketplaceItemLibrary({campaignId,onItemsChanged}:{camp
       <label className="wide">Description<textarea disabled={!editable} rows={4} value={form.description} onChange={e=>change('description',e.target.value)}/></label>
       <label className="wide">GM Notes <small>Private mechanical effects and reminders · not shown to players</small><textarea disabled={!editable} rows={4} placeholder="Recover 1 health block&#10;Recover 4 RAM" value={form.gmNotes} onChange={e=>change('gmNotes',e.target.value)}/></label>
      </div>
-     {selected&&Object.keys(selected.properties??{}).filter(k=>!['image','subtype','gm_notes'].includes(k)).length>0&&<details className="ncm-library-properties"><summary>Other item properties (preserved on save)</summary><pre>{JSON.stringify(Object.fromEntries(Object.entries(selected.properties??{}).filter(([k])=>!['image','subtype','gm_notes'].includes(k))),null,2)}</pre></details>}
+     <details className="ncm-library-properties"><summary>Other item properties (JSON)</summary><p>Additional properties only. Edit image, subtype and GM notes above. JSON must be an object.</p><textarea aria-label="Other item properties JSON" spellCheck={false} rows={8} disabled={!editable} value={form.otherProperties} onChange={e=>change('otherProperties',e.target.value)} style={{width:'100%',fontFamily:'monospace',resize:'vertical'}}/></details>
     </>}
    </main>
   </div>
