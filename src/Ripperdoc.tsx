@@ -33,7 +33,7 @@ export default function Ripperdoc({ characters, campaignId }: { characters: Char
   useEffect(()=>{
     let active=true;
     void (async()=>{
-      const {data,error}=await supabase.from('marketplace_catalogs').select('id,name').eq('campaign_id',campaignId).order('name');
+      const {data,error}=await supabase.from('marketplace_catalogs').select('id,name').eq('campaign_id',campaignId).eq('catalog_type','ripperdoc').order('name');
       if(!active)return;
       if(error){setCatalogError(error.message);return;}
       setCatalogs((data??[]) as Catalog[]);
