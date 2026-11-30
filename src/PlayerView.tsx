@@ -352,7 +352,21 @@ export default function PlayerView({ token }: PlayerViewProps) {
     if (navRef.current.logs || navRef.current.diagnostics || navRef.current.stats || navRef.current.selected || navRef.current.inventory || navRef.current.transfer || navRef.current.phone || navRef.current.tactical) window.history.back();
   }
   useEffect(() => {
-    window.history.replaceState({ ...window.history.state, playerNavigationKey: navigationKey.current, playerScreen: navRef.current }, '');
+    // A hard refresh loses React state but may retain browser history. If the
+    // restored view has no matching history entry, create a dashboard anchor
+    // so the in-app Back control cannot unexpectedly leave the application.
+    const existing=window.history.state;
+    if(existing?.playerNavigationKey!==navigationKey.current){
+      const current=navRef.current;
+      const nested=Boolean(current.logs||current.diagnostics||current.stats||current.inventory||current.transfer||current.phone||current.tactical);
+      if(nested){
+        const base:PlayerScreen={inventory:false,selected:null,logs:false,diagnostics:false};
+        window.history.replaceState({...existing,playerNavigationKey:navigationKey.current,playerScreen:base},'');
+        window.history.pushState({...existing,playerNavigationKey:navigationKey.current,playerScreen:current},'');
+      }else{
+        window.history.replaceState({...existing,playerNavigationKey:navigationKey.current,playerScreen:current},'');
+      }
+    }
     const onPopState = (event: PopStateEvent) => {
       const next = event.state?.playerNavigationKey === navigationKey.current
         ? event.state.playerScreen as PlayerScreen
