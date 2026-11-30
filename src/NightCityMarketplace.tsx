@@ -16,6 +16,7 @@ export default function NightCityMarketplace({campaignName,campaignId}:{campaign
  });
  const [inspect,setInspect]=useState<Item|null>(null);
  const [variantIds,setVariantIds]=useState<Set<string>>(new Set());
+ const [itemRevision,setItemRevision]=useState(0);
  const selectTab=(next:'catalogs'|'items'|'displays')=>{
   if(next===tab)return;
   window.history.pushState({...window.history.state,marketplaceTab:next},'');
@@ -38,7 +39,6 @@ export default function NightCityMarketplace({campaignName,campaignId}:{campaign
  },[campaignId,itemRevision]);
 
  const [items,setItems]=useState<Item[]>([]);
- const [itemRevision,setItemRevision]=useState(0);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState('');
  const [query,setQuery]=useState('');
@@ -170,6 +170,15 @@ export default function NightCityMarketplace({campaignName,campaignId}:{campaign
     </article>)}</div>}
     {!loading&&!filtered.length&&<p className="ncm-muted">No items match your search.</p>}
    </main>
+  </div>}
+  {inspect&&<div className="ncm-inspect-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setInspect(null)}}>
+   <section className="ncm-inspect-panel" role="dialog" aria-modal="true" aria-label={'Item details: '+inspect.name}>
+    <div className="ncm-inspect-heading"><div><strong>{inspect.name}</strong><small>{inspect.category} · {variantIds.has(inspect.id)?'Campaign Variant':inspect.gm_id?'GM Item':'Global Item'}</small></div><button type="button" onClick={()=>setInspect(null)} aria-label="Close item details"><X size={19}/></button></div>
+    <p>{inspect.description||'No description.'}</p>
+    <h4>Item properties (JSON)</h4>
+    <pre>{JSON.stringify(inspect.properties??{},null,2)}</pre>
+    <small>Item ID: {inspect.id}</small>
+   </section>
   </div>}
   <footer className="ncm-footer">Catalogs are stored in Supabase only when you click Save Catalog.</footer>
  </div>;
