@@ -15,6 +15,7 @@ import PlayerTacticalFeed from './PlayerTacticalFeed';
 import PlayerCallSpotlight from './PlayerCallSpotlight';
 import HudNotification, { type HudNotice } from './HudNotification';
 import { usePlayerCyberware } from './usePlayerCyberware';
+import { rarityColor } from './itemRarity';
 
 type PlayerCharacter = {
   id: string;
@@ -52,7 +53,7 @@ function inventoryIcon(category: string) {
     default: return '□';
   }
 }
-const rarityColors: Record<string, string> = { Common: '#aab4c2', Rare: '#6caeff', Epic: '#c08aff', Legendary: '#f0c55c' };
+
 function consumableIcon(item?: CatalogEntry) {
   if (item?.category !== 'Consumable') return null;
   return item.properties?.subtype === 'food' ? Utensils : item.properties?.subtype === 'medical' ? BriefcaseMedical : null;
@@ -163,12 +164,12 @@ function PlayerInventory({ inventory, onBack, initialSelectedId = null, onSelect
       }).map(entry => {
         const catalogItem = catalog[entry.item_id];
         const CategoryIcon = consumableIcon(catalogItem);
-        const rarityColor = rarityColors[catalogItem?.rarity ?? ''] ?? '#8996a5';
+        const itemRarityColor = rarityColor(catalogItem?.rarity);
         return <button key={entry.id} type="button" onClick={() => setSelectedId(entry.id)}
           style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '13px 0', background: 'transparent', color: '#f0f2f5', border: 0, borderBottom: '1px solid #303a47', textAlign: 'left', cursor: 'pointer' }}>
           <span aria-hidden="true" style={{ width: 42, height: 42, flexShrink: 0, borderRadius: 6, display: 'grid', placeItems: 'center', background: '#1b2430', color: '#e8bd4a', fontSize: 22 }}>{CategoryIcon ? <CategoryIcon size={21} strokeWidth={1.8} /> : inventoryIcon(catalogItem?.category ?? '')}</span>
           <span style={{ flex: 1, minWidth: 0 }}><strong style={{ display: 'block', fontSize: 14 }}>{catalogItem?.name ?? 'Unknown item'}</strong>
-            <span style={{ ...inventoryMuted, display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: rarityColor }} /><span style={{ color: rarityColor }}>{catalogItem?.rarity ?? 'Common'}</span> · {catalogItem?.category === 'Consumable' ? (catalogItem.properties?.subtype === 'food' ? 'Food' : 'Medical') : (catalogItem?.properties?.weapon_class as string ?? catalogItem?.category ?? 'Item')}{' · ×' + entry.quantity}</span></span>
+            <span style={{ ...inventoryMuted, display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: itemRarityColor }} /><span style={{ color: itemRarityColor }}>{catalogItem?.rarity ?? 'Common'}</span> · {catalogItem?.category === 'Consumable' ? (catalogItem.properties?.subtype === 'food' ? 'Food' : 'Medical') : (catalogItem?.properties?.weapon_class as string ?? catalogItem?.category ?? 'Item')}{' · ×' + entry.quantity}</span></span>
           {entry.equipped_slot && <span style={{ color: '#e8bd4a', fontSize: 10 }}>EQUIPPED</span>}
           <span aria-hidden="true" style={{ color: '#8996a5' }}>›</span>
         </button>;
@@ -177,7 +178,7 @@ function PlayerInventory({ inventory, onBack, initialSelectedId = null, onSelect
     </> : selected ? <>
       <h3 style={{ margin: '0 0 4px', fontSize: 25, fontWeight: 600 }}>{item?.name ?? 'Unknown item'}</h3>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 16 }}>
-        <span style={inventoryMuted}>{item?.properties?.weapon_class as string ?? (item?.category === 'Consumable' ? (properties.subtype === 'food' ? 'Food · Consumable' : 'Medical · Consumable') : item?.category ?? 'Item')} · <span style={{ color: rarityColors[item?.rarity ?? ''] ?? '#8996a5' }}>● {item?.rarity ?? ''}</span></span>
+        <span style={inventoryMuted}>{item?.properties?.weapon_class as string ?? (item?.category === 'Consumable' ? (properties.subtype === 'food' ? 'Food · Consumable' : 'Medical · Consumable') : item?.category ?? 'Item')} · <span style={{ color: rarityColor(item?.rarity) }}>● {item?.rarity ?? ''}</span></span>
         {selected.equipped_slot && <span style={{ color: '#e8bd4a', fontSize: 12 }}>Equipped</span>}
       </div>
       {imagePath && <div style={{ background: '#151d28', borderRadius: 8, padding: 8, marginBottom: 16, display: 'grid', placeItems: 'center', minHeight: 150, position: 'relative' }}>
@@ -352,7 +353,21 @@ export default function PlayerView({ token }: PlayerViewProps) {
     if (navRef.current.logs || navRef.current.diagnostics || navRef.current.stats || navRef.current.selected || navRef.current.inventory || navRef.current.transfer || navRef.current.phone || navRef.current.tactical) window.history.back();
   }
   useEffect(() => {
-    window.history.replaceState({ ...window.history.state, playerNavigationKey: navigationKey.current, playerScreen: navRef.current }, '');
+    // A hard refresh loses React state but may retain browser history. If the
+    // restored view has no matching history entry, create a dashboard anchor
+    // so the in-app Back control cannot unexpectedly leave the application.
+    const existing=window.history.state;
+    if(existing?.playerNavigationKey!==navigationKey.current){
+      const current=navRef.current;
+      const nested=Boolean(current.logs||current.diagnostics||current.stats||current.inventory||current.transfer||current.phone||current.tactical);
+      if(nested){
+        const base:PlayerScreen={inventory:false,selected:null,logs:false,diagnostics:false};
+        window.history.replaceState({...existing,playerNavigationKey:navigationKey.current,playerScreen:base},'');
+        window.history.pushState({...existing,playerNavigationKey:navigationKey.current,playerScreen:current},'');
+      }else{
+        window.history.replaceState({...existing,playerNavigationKey:navigationKey.current,playerScreen:current},'');
+      }
+    }
     const onPopState = (event: PopStateEvent) => {
       const next = event.state?.playerNavigationKey === navigationKey.current
         ? event.state.playerScreen as PlayerScreen
