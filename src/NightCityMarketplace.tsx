@@ -179,7 +179,9 @@ export default function NightCityMarketplace({campaignName,campaignId}:{campaign
   {inspect&&<div className="ncm-inspect-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setInspect(null)}}>
    <section className="ncm-inspect-panel" role="dialog" aria-modal="true" aria-label={'Item details: '+inspect.name}>
     <div className="ncm-inspect-heading"><div><strong>Technical details</strong></div><button type="button" onClick={()=>setInspect(null)} aria-label="Close item details"><X size={19}/></button></div>
-    <h4>Additional item properties (JSON)</h4>
+    <h4>Description</h4>
+     <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',lineHeight:1.55}}>{inspect.description||'No description available.'}</p>
+     <h4>Additional item properties (JSON)</h4>
     <pre>{JSON.stringify(inspect.properties??{},null,2)}</pre>
     <small>Item ID: {inspect.id}</small>
    </section>
